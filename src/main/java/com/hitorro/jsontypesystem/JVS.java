@@ -109,13 +109,18 @@ public class JVS implements VS {
 		}
 	}
 
-	private static Propaccess cachedPropaccess(String path) {
+	static Propaccess cachedPropaccess(String path) {
 		Propaccess cached = paCache.get(path);
 		if (cached == null) {
 			cached = new Propaccess(path);
 			if (paCache.size() < PA_CACHE_MAX_SIZE) {
 				paCache.put(path, cached);
 			}
+		}
+		if (Propaccess.getStrategy() == Propaccess.Strategy.OPTIMIZED) {
+			// No caller mutates the Propaccess instances this returns (verified by tracing
+			// the get/set call graph), so under OPTIMIZED we skip the defensive copy below.
+			return cached;
 		}
 		return new Propaccess(cached);
 	}
