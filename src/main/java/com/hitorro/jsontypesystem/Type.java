@@ -22,10 +22,8 @@
 package com.hitorro.jsontypesystem;
 
 import tools.jackson.databind.JsonNode;
-import com.hitorro.jsontypesystem.executors.EnrichExecutionBuilderMapper;
 import com.hitorro.jsontypesystem.executors.ExecutionBuilder;
-import com.hitorro.jsontypesystem.executors.IndexExecutionBuilderMapper;
-import com.hitorro.jsontypesystem.executors.RemoveExecutionBuilderMapper;
+import com.hitorro.jsontypesystem.projections.plan.ProjectionKindRegistry;
 import com.hitorro.util.core.classes.JsonNode2JsonInitable;
 import com.hitorro.util.core.events.cache.HashCache;
 import com.hitorro.util.core.iterator.mappers.BaseMapper;
@@ -56,9 +54,12 @@ public class Type extends BaseT implements TypeBaseIntf {
             new com.hitorro.util.json.keys.EnumProperty<>("primitivetype", "", null, TypeFieldDataType.fieldDataType);
 
     static {
-        ExecutionBuilderCacheMapper.ebcm.add("index", IndexExecutionBuilderMapper.me);
-        ExecutionBuilderCacheMapper.ebcm.add("enrich", EnrichExecutionBuilderMapper.me);
-        ExecutionBuilderCacheMapper.ebcm.add("remove", RemoveExecutionBuilderMapper.me);
+        // HITORRO-4: one registration point. A kind registers itself with ProjectionKindRegistry
+        // (in this module or, like hitorro-index's Lucene backend, downstream) and is wired into
+        // Type.projectionCache here without this static block needing to change.
+        for (String name : ProjectionKindRegistry.registeredNames()) {
+            ExecutionBuilderCacheMapper.ebcm.add(name, ProjectionKindRegistry.mapperFor(name));
+        }
     }
 
     private Type superType;

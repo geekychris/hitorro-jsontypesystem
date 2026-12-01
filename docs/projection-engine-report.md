@@ -2,19 +2,84 @@
 
 Scope delivered across three repos (`hitorro-jsontypesystem`, `hitorro-index`,
 `hitorro-objretrieval`), branch `sdlc/hitorro-4-projections-engine-compiled-type-direc` in each.
-This is the second implementation pass; the first was rejected on review for two reasons, both
-addressed here (see "Changes made in this (second) pass" below): the two explicitly-named real
+This is the third implementation pass. The first was rejected for two reasons (fixed in the
+second pass, see "Changes made in this (second) pass" below): the two explicitly-named real
 callers (`JVSLuceneIndexWriter`/`LuceneExecutionBuilderMapper`, `JVS2SolrMapper`) were not wired to
 the flag, and the flag's walk-order change had a blast radius wider than what was differentially
-tested.
+tested. The second pass was itself rejected for a blocker and a major finding, both fixed in this
+(third) pass (see "Changes made in this (third) pass" immediately below): `ProjectionKindRegistry`
+existed but nothing called it, so `Type.java`'s static block still hardcoded "index"/"enrich"/
+"remove" exactly as before — the ticket's central "one registration point" ask was not actually
+met despite the class existing; and `net.jqwik:jqwik:1.9.1`'s coordinate was unverified in a test
+file that runs under plain `mvn test`, risking a whole-module build break if wrong.
 
 **No Java/Maven toolchain was available in this environment** (no `java`, no `mvn`, no `~/.m2`,
-no `sudo`/apt to install one, no outbound network to fetch a JDK or any package). This was
-re-verified at the start of this pass and is still true. Nothing in this report — no test, no
-benchmark number — has actually been run. Every change was written by reading the real source and
-cross-checking signatures by hand (grep, not a compiler). That is the single most important
-caveat in this document; treat every "pins"/"asserts"/"confirms" claim below as "this is what the
-test is designed to prove, not run-and-confirmed."
+no `sudo`/apt to install one). This was re-verified at the start of this pass and is still true.
+Nothing in this report — no test, no benchmark number — has actually been run. Every change was
+written by reading the real source and cross-checking signatures by hand (grep, not a compiler).
+That is the single most important caveat in this document; treat every "pins"/"asserts"/"confirms"
+claim below as "this is what the test is designed to prove, not run-and-confirmed." (Web search
+*was* available this pass, used once — see point 2 below — but that is not a substitute for
+actually compiling or running the test suite.)
+
+## Changes made in this (third) pass
+
+1. **`ProjectionKindRegistry` is now what `Type.java`'s static block actually runs, not scaffolding
+   next to it.** Previously `ProjectionKindRegistry.compile(...)` was never called by any
+   production code or test (confirmed by the reviewer via grep) — `Type.java` still had its own
+   three-line `ExecutionBuilderCacheMapper.ebcm.add("index"/"enrich"/"remove", ...Mapper.me)` block,
+   unchanged from before the registry existed. Fixed by:
+   - Adding `ProjectionKindRegistry.registeredNames()` and `ProjectionKindRegistry.mapperFor(name)`,
+     and replacing `Type.java`'s static block with a loop over `registeredNames()` that calls
+     `ebcm.add(name, mapperFor(name))` for every registered kind — all nine, not just three. Adding
+     a tenth kind (anywhere) now requires zero `Type.java` edits, which the loop itself proves (it
+     has no kind names in it at all).
+   - `ProjectionKindRegistry.compile(kindName, type)` now resolves through the *same*
+     `Type.getExecBuilderCache(kindName, ...)` entry that `Type.projectionCache.get(kindName)` uses
+     (both key off the plain kind name — no more `"registry:" + kindName` prefix that would have
+     silently split them into two different caches for the same kind).
+   - `Registration` gained an optional `planFactorySupplier`, so a registered kind can opt into the
+     PLAN engine the same way `BaseProjectionFactoryMapper.supportsPlanEngine()` subclasses do.
+     Only "index" supplies one (`PlanIndexerFactory`), matching `IndexExecutionBuilderMapper`'s
+     existing opt-in exactly — registering through the loop does not change which kinds are
+     PLAN-eligible.
+   - **hitorro-index now registers its own "lucene" kind** with the same
+     `ProjectionKindRegistry`, from a static block in `LuceneExecutionBuilderMapper` (triggered by
+     the same static-field reference to `.me` that `JVSLuceneIndexWriter` already holds, so
+     initialization order is safe without any `Class.forName` trick in production code). This is
+     the concrete proof that "one registration point, no edits to `Type.java`" survives a module
+     boundary: jsontypesystem's `Type.java` did not change to let hitorro-index add a kind.
+     `JVSLuceneIndexWriter` itself is intentionally **unchanged** — it still builds its cache from
+     `LuceneExecutionBuilderMapper.me` directly, because routing that one call site through
+     `ProjectionKindRegistry.compile("lucene", type)` would recursively re-enter the same
+     `Type.getExecBuilderCache("lucene", ...)` cache while it is still computing an entry (the
+     mapper that fills a cache miss must not itself call back into the cache it is filling);
+     avoiding that reentrancy is why the wiring is "register the kind so it's compileable by name,"
+     not "replace the one hot-path call site that already works."
+   - New tests: `ProjectionKindRegistryWiringTest` (jsontypesystem — asserts all nine kinds are
+     registered, that `Type.projectionCache.get("enrich")`'s plan actually runs via the registry,
+     that `Type.projectionCache.get("index")` and `ProjectionKindRegistry.compile("index", ...)`
+     return the *same* cached `ExecutionBuilder` object for the same `Type`, and that a brand-new
+     kind registered in a test method is immediately `compile()`-able with no `Type.java` change)
+     and `LuceneKindRegistryWiringTest` (hitorro-index — asserts `"lucene"` is registered and that
+     `ProjectionKindRegistry.compile("lucene", type)` produces the same Lucene field shape as
+     calling `LuceneExecutionBuilderMapper` directly).
+2. **Verified the jqwik coordinate.** The previous pass's `net.jqwik:jqwik:1.9.1` dependency was
+   flagged as "picked from memory, not verified against Maven Central," sitting in a plain
+   `src/test/java` class (not gated behind `-Pbench`), so a wrong coordinate would have failed
+   `mvn test` dependency resolution for the whole module. Web search was available this pass (it
+   was not in the prior two): confirmed `net.jqwik:jqwik:1.9.1` is a real Maven Central artifact,
+   released 2024-09-30, alongside `jqwik-engine`/`jqwik-api` at the same version. Updated the
+   `pom.xml` comment to record this instead of "not verified." The dependency itself (group,
+   artifact, version, `test` scope) is unchanged — only the confidence in it changed.
+3. **Documented the `Type.getExecBuilderCache` identity-vs-flag caveat.** Flagged as a minor finding
+   last pass: the shared-per-name cache is keyed by `name` alone, not `(name, engine-flag)`, so a
+   `Type` that was already projected once under one engine setting keeps serving that cached plan
+   if the flag flips later in the same JVM for the same live `Type` object. See "Caveats" below —
+   this is pre-existing `Type.getExecBuilderCache` behavior (true before this ticket touched
+   anything), not something this pass introduced, but it is now written down rather than only
+   visible in a test comment (`JVS2SolrMapperPlanEngineDifferentialTest`'s two-`Type`-instances
+   workaround).
 
 ## Changes made in this (second) pass
 
@@ -103,9 +168,11 @@ test is designed to prove, not run-and-confirmed."
 - `ProjectionKindRegistry`: one registration point for all nine kinds
   (index/enrich/remove/redact/validate/fingerprint/materialize/i18n/vectorize), reusing their
   existing `ExecutorFactory`/`ExecutorAction` classes unchanged. A future tenth kind registers here
-  — no `Type.java` edit. (Note: today only "index"/"enrich"/"remove" are wired into
-  `Type.projectionCache` at all — the other six have never had a shared-cache entry point before
-  this registry.)
+  — no `Type.java` edit, and (as of this pass) that is enforced rather than aspirational: `Type.java`
+  itself wires every registered kind into `Type.projectionCache` via a loop over
+  `ProjectionKindRegistry.registeredNames()`, so all nine kinds now have a shared-cache entry point
+  (previously only "index"/"enrich"/"remove" did), and hitorro-index registers its own "lucene" kind
+  from a different module with zero `Type.java` changes. See "Changes made in this (third) pass."
 - `TagSelection`: one tag-selection rule (`all` / `anyOf` / `anyOfOrUntagged`, each with an explicit
   default per caller), replacing the three divergent "no tags requested" defaults the study found
   (objretrieval: basic+untagged; `GroupTagPredicates.anyOfOrUntagged(empty)`: everything; Lucene:
@@ -285,16 +352,17 @@ and paste the output here.
 Written, not run. By repo:
 
 - **hitorro-jsontypesystem**: 2 modified existing test classes (`NewProjectionsTest`,
-  `ProjectionIntegrationTest`), 7 new/changed test classes (`RemoveCharacterizationTest`,
+  `ProjectionIntegrationTest`), 8 new/changed test classes (`RemoveCharacterizationTest`,
   `EnrichCharacterizationTest`, `FingerprintOrderingTest`, `ExecBuilderCacheTest`,
   `PlanEngineDeclarationOrderTest` — rewritten this pass to prove per-kind containment, not just
-  the declaration-order mechanics — `IndexProjectionDifferentialTest`, `IndexProjectionJqwikTest`),
-  plus `ProjectionBenchmark` (not a correctness test). Covers: the three first-pass quick wins, the
-  declaration-order walk (that it changes fingerprint order for a kind that opts in, that it does
-  **not** for a kind that doesn't — including the real `FingerprintExecutionBuilderMapper` — and
-  that no production mapper besides `IndexExecutionBuilderMapper` opts in), the index kind's
-  reference-sharing difference, and a 50-trial jqwik property run over generated title/body text
-  for the index kind.
+  the declaration-order mechanics — `IndexProjectionDifferentialTest`, `IndexProjectionJqwikTest`,
+  and (new this pass) `ProjectionKindRegistryWiringTest`), plus `ProjectionBenchmark` (not a
+  correctness test). Covers: the three first-pass quick wins, the declaration-order walk (that it
+  changes fingerprint order for a kind that opts in, that it does **not** for a kind that doesn't
+  — including the real `FingerprintExecutionBuilderMapper` — and that no production mapper besides
+  `IndexExecutionBuilderMapper` opts in), the index kind's reference-sharing difference, a 50-trial
+  jqwik property run over generated title/body text for the index kind, and (new this pass) that
+  `ProjectionKindRegistry` is the thing actually driving `Type.projectionCache` for every kind.
 - **hitorro-index**: 1 new test method set in `FieldPatternAnalyzerWrapperTest` (memoization),
   `JVSLuceneIndexWriterConcurrencyTest` (8-thread write, all docs retrievable), new
   `JVSLuceneSearcherRefreshTest` (old reader actually closed after refresh), new
@@ -302,9 +370,11 @@ Written, not run. By repo:
   needs a real HT_BIN install to construct safely and is not covered), and (new this pass)
   `LuceneExecutionBuilderMapperCharacterizationTest` (real Lucene field output: tokenized i18n
   text, non-tokenized identifier with doc-values, textmarkup NER rewrite, fail-loud-for-unknown-
-  method — all runnable without `HT_BIN` via `LuceneFieldTypes.loadFrom`) and
+  method — all runnable without `HT_BIN` via `LuceneFieldTypes.loadFrom`),
   `LuceneIndexProjectionDifferentialTest` (legacy vs PLAN, same four field shapes in one document,
-  plus the PLAN-only fail-loud check).
+  plus the PLAN-only fail-loud check), and `LuceneKindRegistryWiringTest` (new this pass — proves
+  the "lucene" kind self-registers with jsontypesystem's `ProjectionKindRegistry` from this module
+  and produces the same Lucene field as calling `LuceneExecutionBuilderMapper` directly).
 - **hitorro-objretrieval**: 2 existing test classes unchanged (`JVS2JVSRemoveMapperCharacterizationTest`
   fully runnable; `JVS2SolrMapperCharacterizationTest`, now with a loud stderr line on skip instead
   of a silent `Assume`), plus (new this pass) `JVS2SolrMapperPlanEngineDifferentialTest` (same
@@ -326,13 +396,44 @@ Written, not run. By repo:
   `LuceneFieldTypes.loadFrom` was added in the first pass, was judged too risky to do without being
   able to compile-check it. This is the one remaining environmental gap from the original review
   that this pass did not close — see "Out of scope" below.
-- `net.jqwik:jqwik:1.9.1`'s coordinate/version is from memory, not verified against Maven Central
-  (no network here).
+- `net.jqwik:jqwik:1.9.1`'s coordinate/version was verified this pass via web search against Maven
+  Central (artifact exists, released 2024-09-30) — no longer an open risk, though it still has not
+  been resolved by an actual `mvn` run in this environment.
 - No differential/benchmark coverage exists yet for redact/validate/materialize/i18n/vectorize —
   the registry plumbs them in, but (per the agreed index-first scope) only index (both Lucene and
   jsontypesystem's own kind) got the full differential+benchmark treatment. This is now
   structurally enforced, not just a convention: see "Differences found," point 4.
 - Benchmarks are written but not run (no toolchain) — see "Benchmarks" above.
+
+## Build order
+
+`hitorro-index`'s `LuceneExecutionBuilderMapper` now calls `ProjectionKindRegistry.register(...)`
+(5-arg overload) and `JVSLuceneIndexWriter`/tests transitively need `registeredNames()`/
+`mapperFor()` — all new this pass. Both repos still declare `com.hitorro:hitorro-jsontypesystem`
+at the unchanged version `4.0.0` (per the ticket's "don't change versions in dependent repos"
+constraint), so whoever builds this must `mvn install` `hitorro-jsontypesystem` into the local
+`.m2` first — the same local-build-before-dependents pattern HITORRO-2 used for `hitorro-core`.
+Building `hitorro-index`/`hitorro-objretrieval` against a stale, already-cached `4.0.0` jar that
+predates this ticket will fail to compile (`ProjectionKindRegistry.register` will resolve to the
+old 4-arg overload only, and `registeredNames()`/`mapperFor()` won't exist at all).
+
+## Caveats
+
+- **The shared `Type.getExecBuilderCache` cache is keyed by name only, not by `(name, engine
+  flag)`.** If a live `Type` object is projected once (populating the "index" cache entry for that
+  `Type` under whichever engine was active at the time), and `-Dhitorro.projection.engine` is then
+  changed *in the same JVM* before that `Type` object is projected again, the cached plan from the
+  old flag setting is returned — the flag is only read at plan-*build* time, not at every
+  projection call. In practice this is not a problem: the flag is meant to be set once at JVM
+  startup (a system property), and `Type` objects are themselves effectively process-lifetime
+  singletons per loaded type definition, so a flag change mid-process was never a supported
+  scenario. It only matters for test code that flips the flag and reuses the same `Type` instance
+  across both measurements — which is why `IndexProjectionDifferentialTest`,
+  `LuceneIndexProjectionDifferentialTest`, and `JVS2SolrMapperPlanEngineDifferentialTest` all build
+  a fresh `Type` per engine setting rather than reusing one. This caveat pre-dates this ticket
+  (`Type.getExecBuilderCache` had no flag dimension before PLAN existed either); the ticket's quick
+  win made the cache shared-per-name instead of rebuilt-per-call, which is what surfaces this
+  specific caveat now.
 
 ## Out of scope (per the ticket, needs Chris's decision — not implemented)
 

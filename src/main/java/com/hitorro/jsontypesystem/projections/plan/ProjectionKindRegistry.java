@@ -35,28 +35,35 @@ import com.hitorro.jsontypesystem.executors.RedactFactory;
 import com.hitorro.jsontypesystem.executors.ValidateFactory;
 import com.hitorro.jsontypesystem.executors.VectorizeFactory;
 import com.hitorro.jsontypesystem.grouppredicates.GroupNameFilter;
-import com.hitorro.util.core.events.cache.HashCache;
+import com.hitorro.util.core.iterator.mappers.BaseMapper;
 
+import java.util.Collections;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 /**
- * HITORRO-4: the single place a projection kind registers itself — no edits to {@code Type.java}'s
- * static block needed, unlike today where only "index"/"enrich"/"remove" are wired into
- * {@code Type.projectionCache} and the other six kinds have no shared-cache entry point at all.
+ * HITORRO-4: the single place a projection kind registers itself. {@code Type.java}'s static block
+ * no longer lists kinds one by one — it just loops over {@link #registeredNames()} and wires each
+ * into {@code Type.projectionCache} via {@link #mapperFor}, so a new kind (in this module or, as
+ * hitorro-index's {@code LuceneExecutionBuilderMapper} does for "lucene", in a downstream one) is
+ * added with a single {@link #register} call and zero edits to {@code Type.java}.
  *
- * <p>All nine of today's kinds are pre-registered below, reusing their existing
- * {@code ExecutorFactory}/{@code ExecutorAction} classes unchanged — this registry only changes
- * *how a plan gets compiled and cached* (via {@link BaseProjectionFactoryMapper#apply}, which
- * already picks declaration-order-vs-legacy and a shared-by-name cache), not what each action
- * does. A future tenth kind just calls {@link #register} from wherever it's defined.</p>
+ * <p>All nine of today's jsontypesystem-level kinds are pre-registered below, reusing their
+ * existing {@code ExecutorFactory}/{@code ExecutorAction} classes unchanged — this registry only
+ * changes *how a plan gets compiled and cached* (via {@link BaseProjectionFactoryMapper#apply},
+ * which already picks declaration-order-vs-legacy and a shared-by-name cache), not what each
+ * action does. Only "index" has opted into the PLAN engine so far (the {@code planFactorySupplier}
+ * below); the rest keep running their legacy factory under both engine settings until their own
+ * differential proof lands.</p>
  */
 public final class ProjectionKindRegistry {
 
     public record Registration(String name, Supplier<Predicate<BaseT>> predicateSupplier,
-                                Supplier<ExecutorFactory> factorySupplier, ErrorPolicy errorPolicy) {
+                                Supplier<ExecutorFactory> factorySupplier, ErrorPolicy errorPolicy,
+                                Supplier<ExecutorFactory> planFactorySupplier) {
     }
 
     private static final Map<String, Registration> REGISTRATIONS = new ConcurrentHashMap<>();
@@ -64,9 +71,22 @@ public final class ProjectionKindRegistry {
     private ProjectionKindRegistry() {
     }
 
+    /** Registers a kind that has not been ported to the PLAN engine yet. */
     public static void register(String name, Supplier<Predicate<BaseT>> predicateSupplier,
                                   Supplier<ExecutorFactory> factorySupplier, ErrorPolicy errorPolicy) {
-        REGISTRATIONS.put(name, new Registration(name, predicateSupplier, factorySupplier, errorPolicy));
+        register(name, predicateSupplier, factorySupplier, errorPolicy, null);
+    }
+
+    /**
+     * Registers a kind, optionally with a separate {@code planFactorySupplier} used instead of
+     * {@code factorySupplier} when {@code -Dhitorro.projection.engine=PLAN} is set — mirrors
+     * {@link BaseProjectionFactoryMapper#supportsPlanEngine()}'s per-kind opt-in so flipping the
+     * flag never silently reorders a kind that hasn't been differentially proven.
+     */
+    public static void register(String name, Supplier<Predicate<BaseT>> predicateSupplier,
+                                  Supplier<ExecutorFactory> factorySupplier, ErrorPolicy errorPolicy,
+                                  Supplier<ExecutorFactory> planFactorySupplier) {
+        REGISTRATIONS.put(name, new Registration(name, predicateSupplier, factorySupplier, errorPolicy, planFactorySupplier));
     }
 
     public static Registration get(String name) {
@@ -77,41 +97,65 @@ public final class ProjectionKindRegistry {
         return REGISTRATIONS.containsKey(name);
     }
 
-    /**
-     * Compiles (or fetches, if already compiled for this {@link Type}) the plan for a registered
-     * kind, via the same shared-by-name {@link Type#getExecBuilderCache} every other caller uses.
-     */
-    @SuppressWarnings("unchecked")
-    public static ExecutionBuilder compile(String kindName, Type type) {
+    /** Every kind name currently registered — what {@code Type.java}'s static block iterates. */
+    public static Set<String> registeredNames() {
+        return Collections.unmodifiableSet(REGISTRATIONS.keySet());
+    }
+
+    private static Registration requireRegistration(String kindName) {
         Registration reg = REGISTRATIONS.get(kindName);
         if (reg == null) {
             throw new IllegalArgumentException(
                     "No projection kind registered under '" + kindName + "'. Registered kinds: "
                             + REGISTRATIONS.keySet());
         }
-        RegistryDrivenMapper mapper = new RegistryDrivenMapper(reg);
-        HashCache<Type, ExecutionBuilder> cache =
-                Type.getExecBuilderCache("registry:" + kindName, mapper);
-        return cache.get(type);
+        return reg;
+    }
+
+    /**
+     * The mapper {@code Type.java}'s static block hands to {@code ExecutionBuilderCacheMapper.ebcm}
+     * for a registered kind — the same object {@link #compile} uses, so both ultimately share one
+     * {@link Type#getExecBuilderCache} entry keyed by {@code name}.
+     */
+    public static BaseMapper<Type, ExecutionBuilder> mapperFor(String kindName) {
+        return new RegistryDrivenMapper(requireRegistration(kindName));
+    }
+
+    /**
+     * Compiles (or fetches, if already compiled for this {@link Type}) the plan for a registered
+     * kind, via the same shared-by-name {@link Type#getExecBuilderCache} every other caller uses —
+     * including {@code Type.projectionCache.get(kindName)}, which resolves to the exact same cache
+     * since both key off the plain kind name.
+     */
+    public static ExecutionBuilder compile(String kindName, Type type) {
+        return Type.getExecBuilderCache(kindName, mapperFor(kindName)).get(type);
     }
 
     private static final class RegistryDrivenMapper extends BaseProjectionFactoryMapper {
-        private final ExecutorFactory factory;
+        private final Registration reg;
 
         RegistryDrivenMapper(Registration reg) {
+            this.reg = reg;
             predicate = reg.predicateSupplier().get();
-            factory = reg.factorySupplier().get();
-            setCacheKey("registry:" + reg.name());
+            setCacheKey(reg.name());
         }
 
         @Override
+        protected boolean supportsPlanEngine() {
+            return reg.planFactorySupplier() != null;
+        }
+
+        @Override
+        @SuppressWarnings("unchecked")
         public ExecutionBuilder getFactory() {
+            ExecutorFactory factory = usePlanEngine() ? reg.planFactorySupplier().get() : reg.factorySupplier().get();
             return new ExecutionBuilder(factory);
         }
     }
 
     static {
-        register("index", () -> (Predicate<BaseT>) GroupNameFilter.indexFilter, IndexerFactory::new, ErrorPolicy.FAIL);
+        register("index", () -> (Predicate<BaseT>) GroupNameFilter.indexFilter, IndexerFactory::new, ErrorPolicy.FAIL,
+                PlanIndexerFactory::new);
         register("enrich", () -> (Predicate<BaseT>) GroupNameFilter.enrichFilter, EnrichFactory::new, ErrorPolicy.SKIP);
         // Matches RemoveExecutionBuilderMapper's own (separately tracked, pre-existing) predicate
         // choice — see its constructor comment — not touched by this ticket's registry addition.

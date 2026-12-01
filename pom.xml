@@ -535,9 +535,10 @@
         </dependency>
         <!-- HITORRO-4: property-based differential testing (old vs PLAN engine) over a generated
              corpus, on top of the fixed demo-document cases. Runs as a JUnit Platform test engine
-             alongside junit-jupiter, so no surefire config change is needed. Version/coordinate
-             picked from memory -- not verified against Maven Central in this environment (no
-             network/toolchain here); confirm on first real build. -->
+             alongside junit-jupiter, so no surefire config change is needed. Coordinate verified
+             via web search against Maven Central this pass: net.jqwik:jqwik:1.9.1 is a real
+             artifact, released 2024-09-30, alongside jqwik-engine/jqwik-api at the same version.
+             Still not resolved by an actual `mvn` run in this environment (no toolchain here). -->
         <dependency>
             <groupId>net.jqwik</groupId>
             <artifactId>jqwik</artifactId>
