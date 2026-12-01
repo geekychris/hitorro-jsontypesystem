@@ -28,14 +28,15 @@ import com.hitorro.jsontypesystem.Group;
 import com.hitorro.jsontypesystem.JVS;
 import com.hitorro.jsontypesystem.Type;
 import com.hitorro.jsontypesystem.grouppredicates.GroupNameFilter;
+import com.hitorro.jsontypesystem.testsupport.HtTestConfig;
 import com.hitorro.util.json.String2JsonMapper;
 import com.hitorro.util.json.keys.propaccess.Propaccess;
 import com.hitorro.util.testframework.TestPlus;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Disabled;
 
 import java.util.function.Predicate;
 
@@ -46,17 +47,12 @@ import static org.assertj.core.api.Assertions.*;
  * Builds real Type objects from JSON configs, constructs ExecutionBuilders,
  * and projects JVS documents through them.
  *
- * <p>HITORRO-4: this class used to be entirely {@code @Disabled}, requiring a real HT_BIN install.
- * Only {@link IndexProjection} actually needs field-type config beyond what the test classpath's
- * golden-config fixture resolves (core_string/core_long et al. already work there, same mechanism
- * NewProjectionsTest relies on) — it additionally needs {@code jsonconfigs/solr_fields.json} for
- * {@link IndexerAction} to resolve a {@link com.hitorro.jsontypesystem.SolrFieldType} per method.
- * A best-effort fixture now exists at
- * {@code src/test/resources/.../golden-config/jsonconfigs/solr_fields.json}, inferred from
- * {@code SolrFieldTypes}'/{@code Name2JsonMapper}'s conventions but not yet confirmed against a
- * real Maven run (no JDK/Maven toolchain was available while writing this) — {@link IndexProjection}
- * stays {@code @Disabled} until that's verified; {@link EnrichProjection} and {@link EmptyProjection}
- * don't touch solr field-type config at all and run unconditionally now.</p>
+ * <p>HITORRO-4: this class used to be entirely {@code @Disabled}. The types it builds refer to
+ * core types ({@code core_string}, {@code core_long}, ...) that load from
+ * {@code $HT_BIN/config/types}, and the index projection also needs
+ * {@code $HT_BIN/config/jsonconfigs/solr_fields.json}. Each nested class now skips through
+ * {@link HtTestConfig} when those are missing; in a standalone checkout the
+ * {@code HtBinFallback} listener supplies them from the golden-config test fixture.</p>
  */
 @DisplayName("Projection Integration Tests")
 class ProjectionIntegrationTest implements TestPlus {
@@ -89,9 +85,12 @@ class ProjectionIntegrationTest implements TestPlus {
 
 	@Nested
 	@DisplayName("Index projection")
-	@Disabled("Needs jsonconfigs/solr_fields.json to resolve via the classpath-fallback config base; "
-			+ "a best-effort fixture was added but not yet verified against a real Maven/JDK run")
 	class IndexProjection {
+
+		@BeforeEach
+		void requireIndexConfig() {
+			HtTestConfig.assumeIndexConfig();
+		}
 
 		@Test
 		@DisplayName("Should project core_id fields to index document")
@@ -255,6 +254,11 @@ class ProjectionIntegrationTest implements TestPlus {
 	@DisplayName("Enrich projection")
 	class EnrichProjection {
 
+		@BeforeEach
+		void requireCoreTypes() {
+			HtTestConfig.assumeCoreTypes();
+		}
+
 		@Test
 		@DisplayName("Should build enrich projection for type with enrich groups")
 		void shouldBuildEnrichProjection() throws Exception {
@@ -309,6 +313,12 @@ class ProjectionIntegrationTest implements TestPlus {
 	@Nested
 	@DisplayName("Projection with no matching groups")
 	class EmptyProjection {
+
+		// Builds an index plan, so it needs solr_fields.json as well as the core types.
+		@BeforeEach
+		void requireIndexConfig() {
+			HtTestConfig.assumeIndexConfig();
+		}
 
 		@Test
 		@DisplayName("Should produce empty plan when no groups match filter")

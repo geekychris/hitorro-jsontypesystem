@@ -56,13 +56,13 @@ public abstract class BaseProjectionFactoryMapper<ACTION extends ExecutorAction>
     }
 
     /**
-     * Whether this kind has been ported to the PLAN engine (declaration-order walk, compiled
+     * Whether this kind has been ported to the PLAN engine (declaration-order walk, its own
      * action) and differentially proven equivalent to its legacy output. Defaults to {@code false}
      * so that setting {@code -Dhitorro.projection.engine=PLAN} globally only changes behavior for
      * kinds that explicitly opt in here, instead of silently reordering every
-     * {@code BaseProjectionFactoryMapper} subclass's walk — including ones (redact, fingerprint,
-     * and the real Lucene/Solr mappers in hitorro-index/hitorro-objretrieval) whose output has not
-     * been checked for order-sensitivity. See {@code PlanEngineDeclarationOrderTest} for the
+     * {@code BaseProjectionFactoryMapper} subclass's walk — including ones (redact, fingerprint
+     * and the other kinds that do not override this) whose output has not been checked for
+     * order-sensitivity. See {@code PlanEngineDeclarationOrderTest} for the
      * contained-blast-radius proof.
      */
     protected boolean supportsPlanEngine() {

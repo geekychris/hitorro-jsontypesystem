@@ -24,6 +24,8 @@ package com.hitorro.jsontypesystem.executors;
 import com.hitorro.jsontypesystem.JVS;
 import com.hitorro.jsontypesystem.Type;
 import com.hitorro.util.json.String2JsonMapper;
+import com.hitorro.jsontypesystem.testsupport.HtTestConfig;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -53,6 +55,11 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 @DisplayName("Fingerprint ordering: does JSON field declaration order affect the digest today?")
 class FingerprintOrderingTest {
+
+	@BeforeEach
+	void requireCoreTypes() {
+		HtTestConfig.assumeCoreTypes();
+	}
 
 	private static final String2JsonMapper jsonMapper = new String2JsonMapper();
 
@@ -103,8 +110,7 @@ class FingerprintOrderingTest {
 		assertThat(forwardDigest).isEqualTo(reversedDigest);
 	}
 
-	/** Builds a fingerprint ExecutionBuilder without going through Type.projectionCache (which,
-	 *  per Type.java's static block, doesn't register "fingerprint" at all today). */
+	/** Builds a fingerprint ExecutionBuilder directly, without Type.projectionCache's shared cache. */
 	private static class FingerprintExecutionBuilderMapperForTest extends BaseProjectionFactoryMapper<FingerprintAction> {
 		FingerprintExecutionBuilderMapperForTest() {
 			predicate = (java.util.function.Predicate<com.hitorro.jsontypesystem.BaseT>)

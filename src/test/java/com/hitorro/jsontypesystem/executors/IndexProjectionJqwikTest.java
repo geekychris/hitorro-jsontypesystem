@@ -23,13 +23,15 @@ package com.hitorro.jsontypesystem.executors;
 
 import com.hitorro.jsontypesystem.JVS;
 import com.hitorro.jsontypesystem.Type;
-import com.hitorro.jsontypesystem.projections.plan.ProjectionEngine;
+import com.hitorro.jsontypesystem.testsupport.EngineFlag;
+import com.hitorro.jsontypesystem.testsupport.HtTestConfig;
+import com.hitorro.jsontypesystem.testsupport.RequiresIndexConfig;
 import com.hitorro.util.json.String2JsonMapper;
-import net.jqwik.api.Assume;
 import net.jqwik.api.ForAll;
 import net.jqwik.api.Property;
 import net.jqwik.api.constraints.AlphaChars;
 import net.jqwik.api.constraints.StringLength;
+import net.jqwik.api.lifecycle.AddLifecycleHook;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -38,10 +40,9 @@ import static org.assertj.core.api.Assertions.assertThat;
  * synthetic demo-document-shaped corpus (bounded random title/body text) instead of the fixed
  * demo-document cases, and checks the same old-vs-PLAN equivalence over every generated document.
  *
- * <p>Self-skips per the same reasoning as {@link IndexProjectionDifferentialTest}: needs
- * {@code jsonconfigs/solr_fields.json} to resolve, unverified against a real Maven/JDK run in this
- * environment. {@code Assume.that(false)} rejects the trial rather than failing it when the
- * fixture doesn't resolve.</p>
+ * <p>Needs the same configuration as {@link IndexProjectionDifferentialTest}; without it
+ * {@link RequiresIndexConfig} skips the property (the jqwik equivalent of
+ * {@link HtTestConfig#assumeIndexConfig()}).</p>
  */
 class IndexProjectionJqwikTest {
 
@@ -60,10 +61,11 @@ class IndexProjectionJqwikTest {
 			]}""";
 
 	private static String projectWith(boolean plan, String title, String body) throws Exception {
+		EngineFlag saved = EngineFlag.save();
 		if (plan) {
-			System.setProperty(ProjectionEngine.PROPERTY, ProjectionEngine.PLAN_VALUE);
+			EngineFlag.usePlan();
 		} else {
-			System.clearProperty(ProjectionEngine.PROPERTY);
+			EngineFlag.useLegacy();
 		}
 		try {
 			ExecutionBuilder<IndexerAction> execPlan = new IndexExecutionBuilderMapper().apply(buildType(TYPE_JSON));
@@ -77,7 +79,7 @@ class IndexProjectionJqwikTest {
 			execPlan.getExecutor().project(pc);
 			return pc.target.getJsonNode().toString();
 		} finally {
-			System.clearProperty(ProjectionEngine.PROPERTY);
+			saved.restore();
 		}
 	}
 
@@ -86,18 +88,12 @@ class IndexProjectionJqwikTest {
 	}
 
 	@Property(tries = 50)
+	@AddLifecycleHook(RequiresIndexConfig.class)
 	void legacyAndPlanAgreeOnGeneratedDocuments(
 			@ForAll @AlphaChars @StringLength(min = 1, max = 20) String title,
 			@ForAll @AlphaChars @StringLength(min = 1, max = 40) String body) throws Exception {
-		String legacy;
-		String plan;
-		try {
-			legacy = projectWith(false, title, body);
-			plan = projectWith(true, title, body);
-		} catch (IllegalStateException notConfigured) {
-			Assume.that(false);
-			return;
-		}
+		String legacy = projectWith(false, title, body);
+		String plan = projectWith(true, title, body);
 		assertThat(plan).isEqualTo(legacy);
 	}
 }

@@ -22,15 +22,15 @@
 package com.hitorro.jsontypesystem.projections.plan;
 
 /**
- * HITORRO-4: the single switch between today's projection machinery and the new compiled,
- * declaration-ordered one. Every caller-visible behavior stays on the legacy path unless this
- * system property is set — flipping it on only changes: (a) field/group walk order (declaration
- * order instead of {@code HashMap} order — see {@code Type.visitDeclarationOrder}), (b) whether a
- * given kind's compiled plan is shared via a single cache keyed by name (already true
- * unconditionally since the {@code Type.getExecBuilderCache} quick win — this flag doesn't change
- * that), and (c) for the "index" kind specifically, writing through {@link IndexSink} with copied
- * values instead of {@code IndexerAction}'s direct source-node references (see
- * {@link PlanIndexerAction}).
+ * HITORRO-4: the switch between today's projection walk and the PLAN engine. Nothing changes unless
+ * this system property is set, and then only for kinds whose mapper opts in
+ * ({@code BaseProjectionFactoryMapper#supportsPlanEngine()}). For those kinds it changes: (a) the
+ * field/group walk order (declaration order instead of {@code HashMap} order, see
+ * {@code Type.visitDeclarationOrder}), and (b) for the "index" kind, writing through
+ * {@link IndexSink} with copied values instead of {@code IndexerAction}'s references into the
+ * source document (see {@link PlanIndexerAction}). The plan is still the same
+ * {@code ExecutionBuilder} tree of per-field actions, built once per type and cached by
+ * {@code Type.getExecBuilderCache} under either setting; PLAN does not generate code.
  */
 public final class ProjectionEngine {
 

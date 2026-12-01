@@ -4,7 +4,7 @@
 
     <groupId>com.hitorro</groupId>
     <artifactId>hitorro-jsontypesystem</artifactId>
-    <version>4.0.0</version>
+    <version>4.1.0</version>
     <packaging>jar</packaging>
 
     <name>hitorro-jsontypesystem</name>
@@ -431,13 +431,7 @@
         <dependency>
             <groupId>com.hitorro</groupId>
             <artifactId>hitorro-core</artifactId>
-            <!-- HITORRO-2: hitorro-core 4.1.0 adds Propaccess.Strategy.NEW (the new path engine).
-                 It is intentionally NOT published to hitorro-maven as part of this ticket, so a
-                 standalone `mvn verify`/`mvn install` run on this repo alone WILL fail to resolve
-                 hitorro-core:jar:4.1.0; that is expected, not a build break. Build this repo as
-                 part of the multi-repo reactor / isolated -Dmaven.repo.local described in
-                 hitorro-core/docs/path-engine-report.md ("Build requirements"), which builds
-                 hitorro-core from source first. -->
+            <!-- 4.1.0 adds Propaccess.Strategy.NEW (HITORRO-2); published to hitorro-maven. -->
             <version>4.1.0</version>
         </dependency>
         <dependency>
@@ -533,16 +527,20 @@
             <version>3.27.7</version>
             <scope>test</scope>
         </dependency>
-        <!-- HITORRO-4: property-based differential testing (old vs PLAN engine) over a generated
-             corpus, on top of the fixed demo-document cases. Runs as a JUnit Platform test engine
-             alongside junit-jupiter, so no surefire config change is needed. Coordinate verified
-             via web search against Maven Central this pass: net.jqwik:jqwik:1.9.1 is a real
-             artifact, released 2024-09-30, alongside jqwik-engine/jqwik-api at the same version.
-             Still not resolved by an actual `mvn` run in this environment (no toolchain here). -->
+        <!-- HITORRO-4: property-based differential testing (old vs PLAN engine) over generated
+             documents. jqwik runs as a JUnit Platform engine alongside junit-jupiter. -->
         <dependency>
             <groupId>net.jqwik</groupId>
             <artifactId>jqwik</artifactId>
             <version>1.9.1</version>
+            <scope>test</scope>
+        </dependency>
+        <!-- Test support: HtBinFallback (src/test) is a LauncherSessionListener, so the launcher API
+             is needed to compile it. Matches junit-jupiter 5.11.4. -->
+        <dependency>
+            <groupId>org.junit.platform</groupId>
+            <artifactId>junit-platform-launcher</artifactId>
+            <version>1.11.4</version>
             <scope>test</scope>
         </dependency>
     </dependencies>
@@ -570,10 +568,13 @@
                     </includes>
                     <systemPropertyVariables>
                         <HT_HOME>${session.executionRootDirectory}</HT_HOME>
-                        <!-- HT_BIN drives Env.getBinConfigBaseFile(), which the JsonTypeSystem
-                             HashCache anchors on at class-load time. Without this, on-disk
-                             type loading (config/types/*.json) silently returns null in tests
-                             because the classpath-fallback resolver can't find a config.txt. -->
+                        <!-- HT_BIN drives EnvBaseFiles.getBinConfigBaseFile(), which the
+                             JsonTypeSystem and SolrFieldTypes caches anchor on at class-load
+                             time; types load from $HT_BIN/config/types/*.json. Nothing is read
+                             from the classpath. When $HT_BIN/config/types has no core types (a
+                             standalone checkout without hitorro-all's config), the test-only
+                             HtBinFallback listener points HT_BIN at a copy of the golden-config
+                             test fixture before any test runs. -->
                         <HT_BIN>${session.executionRootDirectory}</HT_BIN>
                     </systemPropertyVariables>
                 </configuration>

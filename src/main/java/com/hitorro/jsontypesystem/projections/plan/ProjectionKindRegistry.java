@@ -45,16 +45,17 @@ import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 /**
- * HITORRO-4: the single place a projection kind registers itself. {@code Type.java}'s static block
- * no longer lists kinds one by one — it just loops over {@link #registeredNames()} and wires each
- * into {@code Type.projectionCache} via {@link #mapperFor}, so a new kind (in this module or, as
- * hitorro-index's {@code LuceneExecutionBuilderMapper} does for "lucene", in a downstream one) is
- * added with a single {@link #register} call and zero edits to {@code Type.java}.
+ * HITORRO-4: the single place a projection kind registers itself. {@code Type.projectionCache}
+ * resolves a kind name through this registry when the name is first asked for (see
+ * {@code ExecutionBuilderCacheMapper.apply} in {@code Type.java}), so a new kind (in this module or,
+ * as hitorro-index's {@code LuceneExecutionBuilderMapper} does for "lucene", in a downstream one) is
+ * added with a single {@link #register} call and no edit to {@code Type.java}, whenever that call
+ * happens relative to {@code Type}'s class loading.
  *
  * <p>All nine of today's jsontypesystem-level kinds are pre-registered below, reusing their
  * existing {@code ExecutorFactory}/{@code ExecutorAction} classes unchanged — this registry only
- * changes *how a plan gets compiled and cached* (via {@link BaseProjectionFactoryMapper#apply},
- * which already picks declaration-order-vs-legacy and a shared-by-name cache), not what each
+ * changes how a plan gets built and cached (via {@link BaseProjectionFactoryMapper#apply},
+ * which picks declaration-order-vs-legacy, and the shared {@link Type#getExecBuilderCache}), not what each
  * action does. Only "index" has opted into the PLAN engine so far (the {@code planFactorySupplier}
  * below); the rest keep running their legacy factory under both engine settings until their own
  * differential proof lands.</p>
@@ -97,7 +98,7 @@ public final class ProjectionKindRegistry {
         return REGISTRATIONS.containsKey(name);
     }
 
-    /** Every kind name currently registered — what {@code Type.java}'s static block iterates. */
+    /** Every kind name currently registered. */
     public static Set<String> registeredNames() {
         return Collections.unmodifiableSet(REGISTRATIONS.keySet());
     }
@@ -113,19 +114,18 @@ public final class ProjectionKindRegistry {
     }
 
     /**
-     * The mapper {@code Type.java}'s static block hands to {@code ExecutionBuilderCacheMapper.ebcm}
-     * for a registered kind — the same object {@link #compile} uses, so both ultimately share one
-     * {@link Type#getExecBuilderCache} entry keyed by {@code name}.
+     * The mapper {@code Type.projectionCache} uses for a registered kind. Every call returns a new
+     * instance of the same class with the same predicate, so it and {@link #compile} share one
+     * {@link Type#getExecBuilderCache} entry for {@code name}.
      */
     public static BaseMapper<Type, ExecutionBuilder> mapperFor(String kindName) {
         return new RegistryDrivenMapper(requireRegistration(kindName));
     }
 
     /**
-     * Compiles (or fetches, if already compiled for this {@link Type}) the plan for a registered
-     * kind, via the same shared-by-name {@link Type#getExecBuilderCache} every other caller uses —
-     * including {@code Type.projectionCache.get(kindName)}, which resolves to the exact same cache
-     * since both key off the plain kind name.
+     * Builds (or fetches, if already built for this {@link Type}) the plan for a registered kind,
+     * via the same {@link Type#getExecBuilderCache} entry that
+     * {@code Type.projectionCache.get(kindName)} resolves to.
      */
     public static ExecutionBuilder compile(String kindName, Type type) {
         return Type.getExecBuilderCache(kindName, mapperFor(kindName)).get(type);

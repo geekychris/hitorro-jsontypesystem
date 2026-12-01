@@ -24,6 +24,8 @@ package com.hitorro.jsontypesystem.executors;
 import com.hitorro.jsontypesystem.JVS;
 import com.hitorro.jsontypesystem.Type;
 import com.hitorro.util.json.String2JsonMapper;
+import com.hitorro.jsontypesystem.testsupport.HtTestConfig;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -43,6 +45,11 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 @DisplayName("Remove projection (RemoveExecutionBuilderMapper.me characterization)")
 class RemoveCharacterizationTest {
+
+	@BeforeEach
+	void requireCoreTypes() {
+		HtTestConfig.assumeCoreTypes();
+	}
 
 	private static final String2JsonMapper jsonMapper = new String2JsonMapper();
 

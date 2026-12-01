@@ -22,6 +22,7 @@
 package com.hitorro.jsontypesystem;
 
 import tools.jackson.databind.JsonNode;
+import com.hitorro.jsontypesystem.executors.BaseProjectionFactoryMapper;
 import com.hitorro.jsontypesystem.executors.ExecutionBuilder;
 import com.hitorro.jsontypesystem.projections.plan.ProjectionKindRegistry;
 import com.hitorro.util.core.classes.JsonNode2JsonInitable;
@@ -53,14 +54,11 @@ public class Type extends BaseT implements TypeBaseIntf {
     private static com.hitorro.util.json.keys.EnumProperty<com.hitorro.util.typesystem.TypeFieldDataType> primitiveTypeKey =
             new com.hitorro.util.json.keys.EnumProperty<>("primitivetype", "", null, TypeFieldDataType.fieldDataType);
 
-    static {
-        // HITORRO-4: one registration point. A kind registers itself with ProjectionKindRegistry
-        // (in this module or, like hitorro-index's Lucene backend, downstream) and is wired into
-        // Type.projectionCache here without this static block needing to change.
-        for (String name : ProjectionKindRegistry.registeredNames()) {
-            ExecutionBuilderCacheMapper.ebcm.add(name, ProjectionKindRegistry.mapperFor(name));
-        }
-    }
+    // HITORRO-4: projection kinds are not copied into ExecutionBuilderCacheMapper here any more.
+    // ExecutionBuilderCacheMapper.apply looks each kind up in ProjectionKindRegistry when it is first
+    // asked for, so a kind registered after this class has loaded (hitorro-index's "lucene" kind
+    // registers from LuceneExecutionBuilderMapper's static block) still reaches
+    // Type.projectionCache. A static block here would only see the kinds registered at that moment.
 
     private Type superType;
     private TypeFieldDataType primitiveType;
@@ -73,22 +71,39 @@ public class Type extends BaseT implements TypeBaseIntf {
     private IndexSeeker indexSeeker;
 
     /**
-     * One {@link HashCache} per {@code name}, shared across every caller. Before HITORRO-4 this
-     * constructed a brand-new {@code HashCache} on every call, so any caller that doesn't hold onto
-     * a long-lived mapper/cache reference (e.g. a mapper built fresh per request, as
-     * {@code RemoveAddFieldMapper.get(...)} does in hitorro-objretrieval) silently rebuilt its
-     * {@link ExecutionBuilder} plan from scratch on every call instead of reusing a cached one.
-     * {@code name} must uniquely identify the (kind, tag-selection) combination — callers that
-     * already build a tag-qualified cache key (e.g. {@code BaseProjectionMapper.buildCacheKey}) keep
-     * working unchanged; only the first mapper registered for a given {@code name} is used to build
-     * the shared cache, consistent with the pre-fix behavior where repeated calls for the same name
-     * already implicitly assumed the same mapper.
+     * Identifies one shared plan cache: the caller's {@code name} plus the mapper's class and, for a
+     * {@link BaseProjectionFactoryMapper}, its predicate's class. Two callers that pass the same name
+     * with different mappers (say {@code JVSLuceneIndexWriter}'s {@code LuceneExecutionBuilderMapper}
+     * and the registry-driven "lucene" mapper) get separate caches instead of whichever one asked
+     * first silently serving plans built by the other.
      */
-    private static final Map<String, HashCache<Type, ExecutionBuilder>> sharedExecBuilderCaches = new ConcurrentHashMap<>();
+    private record ExecBuilderCacheKey(String name, Class<?> mapperClass, Class<?> predicateClass) {
+        static ExecBuilderCacheKey of(String name, BaseMapper<Type, ExecutionBuilder> mapper) {
+            Class<?> predicateClass = null;
+            if (mapper instanceof BaseProjectionFactoryMapper<?> pfm && pfm.getPredicate() != null) {
+                predicateClass = pfm.getPredicate().getClass();
+            }
+            return new ExecBuilderCacheKey(name, mapper.getClass(), predicateClass);
+        }
+    }
+
+    /**
+     * Plan caches shared across callers. Before HITORRO-4 {@link #getExecBuilderCache} built a new
+     * {@link HashCache} on every call, so a caller that creates its mapper per request (as
+     * {@code BaseProjectionMapper.setCache} in hitorro-objretrieval does) rebuilt its
+     * {@link ExecutionBuilder} plan every time.
+     *
+     * <p>The key is {@link ExecBuilderCacheKey}: name, mapper class and predicate class. Predicate
+     * <em>instances</em> are not part of the key, because callers like {@code BaseProjectionMapper}
+     * build a new predicate object for the same tag selection on every call; such callers must put
+     * the selection in {@code name} (it already does, e.g. {@code "JVS2SolrMapper:basic"}).</p>
+     */
+    private static final Map<ExecBuilderCacheKey, HashCache<Type, ExecutionBuilder>> sharedExecBuilderCaches =
+            new ConcurrentHashMap<>();
 
     public static HashCache<Type, ExecutionBuilder> getExecBuilderCache(String name, BaseMapper<Type, ExecutionBuilder> mapper) {
-        return sharedExecBuilderCaches.computeIfAbsent(name,
-                n -> new HashCache<Type, ExecutionBuilder>(1000000, true, null, n, mapper));
+        return sharedExecBuilderCaches.computeIfAbsent(ExecBuilderCacheKey.of(name, mapper),
+                k -> new HashCache<Type, ExecutionBuilder>(1000000, true, null, name, mapper));
     }
 
     public String toString() {
@@ -314,7 +329,8 @@ public class Type extends BaseT implements TypeBaseIntf {
 
 class ExecutionBuilderCacheMapper extends BaseMapper<String, HashCache<Type, ExecutionBuilder>> {
     public static ExecutionBuilderCacheMapper ebcm = new ExecutionBuilderCacheMapper();
-    private Map<String, BaseMapper<Type, ExecutionBuilder>> factories = new HashMap<>();
+    /** Mappers added explicitly with {@link #add}; they take precedence over the registry. */
+    private final Map<String, BaseMapper<Type, ExecutionBuilder>> factories = new ConcurrentHashMap<>();
 
     public void add(String key, BaseMapper<Type, ExecutionBuilder> mapper) {
         factories.put(key, mapper);
@@ -323,15 +339,16 @@ class ExecutionBuilderCacheMapper extends BaseMapper<String, HashCache<Type, Exe
     @Override
     public HashCache<Type, ExecutionBuilder> apply(final String s) {
         BaseMapper<Type, ExecutionBuilder> mapper = factories.get(s);
+        if (mapper == null && ProjectionKindRegistry.isRegistered(s)) {
+            // Looked up when first asked for, not copied at class-load time, so a kind registered
+            // later (e.g. by a downstream module's static block) is still found. projectionCache
+            // does not cache a null result, so asking before the kind registers is harmless.
+            mapper = ProjectionKindRegistry.mapperFor(s);
+        }
         if (mapper == null) {
             return null;
         }
 
-        return getCache(s, mapper);
-    }
-
-    private HashCache<Type, ExecutionBuilder> getCache(final String s, final BaseMapper<Type, ExecutionBuilder> mapper) {
         return Type.getExecBuilderCache(s, mapper);
     }
 }
-

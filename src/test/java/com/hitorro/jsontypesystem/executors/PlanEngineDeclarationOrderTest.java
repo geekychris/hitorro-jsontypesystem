@@ -26,8 +26,11 @@ import com.hitorro.jsontypesystem.JVS;
 import com.hitorro.jsontypesystem.Type;
 import com.hitorro.jsontypesystem.grouppredicates.GroupNameFilter;
 import com.hitorro.jsontypesystem.projections.plan.ProjectionEngine;
+import com.hitorro.jsontypesystem.testsupport.EngineFlag;
+import com.hitorro.jsontypesystem.testsupport.HtTestConfig;
 import com.hitorro.util.json.String2JsonMapper;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -91,20 +94,29 @@ class PlanEngineDeclarationOrderTest {
 		return HexFormat.of().formatHex(pc.fingerprint.digest());
 	}
 
+	private EngineFlag engineFlag;
+
+	@BeforeEach
+	void saveEngineFlag() {
+		engineFlag = EngineFlag.save();
+	}
+
 	@AfterEach
-	void clearFlag() {
-		System.clearProperty(ProjectionEngine.PROPERTY);
+	void restoreEngineFlag() {
+		engineFlag.restore();
 	}
 
 	@Test
 	@DisplayName("With the flag unset, apply() still uses the legacy HashMap-order walk")
 	void flagUnsetUsesLegacyWalk() {
+		EngineFlag.useLegacy();
 		assertThat(ProjectionEngine.isPlanEngine()).isFalse();
 	}
 
 	@Test
 	@DisplayName("With the flag set to PLAN, a kind that opts in sees declaration order drive its output")
 	void planEngineDigestFollowsDeclarationOrderForOptedInKind() throws Exception {
+		HtTestConfig.assumeCoreTypes();
 		String payload = "{\"alpha\":\"a\",\"bravo\":\"b\",\"charlie\":\"c\",\"delta\":\"d\"}";
 		Type forward = buildType("""
 				{"name": "plan_fp_forward", "fields": [
@@ -121,7 +133,7 @@ class PlanEngineDeclarationOrderTest {
 				  {"name": "alpha",   "type": "core_string", "groups": [{"name": "fingerprint"}]}
 				]}""");
 
-		System.setProperty(ProjectionEngine.PROPERTY, ProjectionEngine.PLAN_VALUE);
+		EngineFlag.usePlan();
 		OptedInFingerprintMapper mapper = new OptedInFingerprintMapper();
 		String forwardDigest = digestOf(mapper, forward, payload);
 		String reversedDigest = digestOf(mapper, reversed, payload);
@@ -130,13 +142,14 @@ class PlanEngineDeclarationOrderTest {
 
 		// Same two Types, same payload, flag OFF: back to order-independent (matches
 		// FingerprintOrderingTest's legacy-path finding).
-		System.clearProperty(ProjectionEngine.PROPERTY);
+		EngineFlag.useLegacy();
 		assertThat(digestOf(mapper, forward, payload)).isEqualTo(digestOf(mapper, reversed, payload));
 	}
 
 	@Test
 	@DisplayName("With the flag set to PLAN, a kind that has NOT opted in keeps the legacy order-independent walk")
 	void planEngineLeavesNonOptedInKindUnaffected() throws Exception {
+		HtTestConfig.assumeCoreTypes();
 		String payload = "{\"alpha\":\"a\",\"bravo\":\"b\",\"charlie\":\"c\",\"delta\":\"d\"}";
 		Type forward = buildType("""
 				{"name": "plan_fp_forward_unported", "fields": [
@@ -157,7 +170,7 @@ class PlanEngineDeclarationOrderTest {
 		// the legacy walk even with the global flag set.
 		FingerprintExecutionBuilderMapper realMapper = new FingerprintExecutionBuilderMapper();
 
-		System.setProperty(ProjectionEngine.PROPERTY, ProjectionEngine.PLAN_VALUE);
+		EngineFlag.usePlan();
 		assertThat(digestOf(realMapper, forward, payload)).isEqualTo(digestOf(realMapper, reversed, payload));
 	}
 

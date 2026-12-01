@@ -23,27 +23,24 @@ package com.hitorro.jsontypesystem.executors;
 
 import com.hitorro.jsontypesystem.JVS;
 import com.hitorro.jsontypesystem.Type;
-import com.hitorro.jsontypesystem.projections.plan.ProjectionEngine;
+import com.hitorro.jsontypesystem.testsupport.EngineFlag;
+import com.hitorro.jsontypesystem.testsupport.HtTestConfig;
 import com.hitorro.util.json.String2JsonMapper;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
  * HITORRO-4 differential test for the index kind: legacy {@code IndexerAction} vs PLAN's
- * {@code PlanIndexerAction} must project the same demo-document-shaped payload to the same target
- * shape/values, with exactly one documented difference — legacy stores the source's own node by
- * reference for object/array-valued fields (so mutating the source after projection also changes
- * the already-projected target), while PLAN copies the value.
+ * {@code PlanIndexerAction} must project the same document to the same target, with one documented
+ * difference: legacy puts the source's own node into the target for object/array-valued fields, so
+ * a later change to the source shows up in the already-projected target, while PLAN copies it.
  *
- * <p>Needs {@code jsonconfigs/solr_fields.json} to resolve via the classpath-fallback config base
- * (see {@code ProjectionIntegrationTest}'s Javadoc) for {@code IndexerAction}/{@code
- * PlanIndexerAction} to resolve a field type at all — both now fail loudly instead of NPE-ing if it
- * doesn't, so this test self-skips via {@link #indexPlanAvailable()} rather than failing outright
- * in an environment where that fixture doesn't resolve (unverified without a real Maven run).</p>
+ * <p>Needs the core types and {@code jsonconfigs/solr_fields.json} under {@code HT_BIN}; skips via
+ * {@link HtTestConfig#assumeIndexConfig()} when they are absent.</p>
  */
 @DisplayName("Index projection: legacy vs PLAN (differential)")
 class IndexProjectionDifferentialTest {
@@ -62,81 +59,67 @@ class IndexProjectionDifferentialTest {
 			  {"name": "content", "type": "core_mls",    "groups": [{"name": "index", "method": "text"}]}
 			]}""";
 
-	private static boolean indexPlanAvailable() {
-		try {
-			ExecutionBuilder<IndexerAction> plan = new IndexExecutionBuilderMapper().apply(buildType(INDEXED_OBJECT_TYPE_JSON));
-			plan.finalizeNode();
-			return true;
-		} catch (IllegalStateException notConfigured) {
-			return false;
-		}
+	private EngineFlag engineFlag;
+
+	@BeforeEach
+	void setUp() {
+		engineFlag = EngineFlag.save();
+		HtTestConfig.assumeIndexConfig();
 	}
 
 	@AfterEach
-	void clearFlag() {
-		System.clearProperty(ProjectionEngine.PROPERTY);
+	void restoreEngineFlag() {
+		engineFlag.restore();
+	}
+
+	/** Projects {@code source} with a freshly built plan under the engine currently selected. */
+	private static JVS project(JVS source) {
+		ProjectionContext pc = new ProjectionContext();
+		pc.source = source;
+		pc.target = new JVS();
+		ExecutionBuilder<IndexerAction> plan = new IndexExecutionBuilderMapper().apply(buildType(INDEXED_OBJECT_TYPE_JSON));
+		plan.finalizeNode();
+		plan.getExecutor().project(pc);
+		return pc.target;
 	}
 
 	@Test
-	@DisplayName("Legacy and PLAN produce the same target values for scalar fields")
+	@DisplayName("Legacy and PLAN produce the same target values")
 	void scalarFieldsMatch() throws Exception {
-		assumeTrue(indexPlanAvailable(), "solr_fields.json fixture did not resolve in this environment");
-
 		String payload = """
 				{"title": "annual-report", "content": {"mls": [{"lang":"en","text":"hello"}]}}""";
 
-		JVS legacySource = JVS.read(payload);
-		ProjectionContext legacyPc = new ProjectionContext();
-		legacyPc.source = legacySource;
-		legacyPc.target = new JVS();
-		ExecutionBuilder<IndexerAction> legacyPlan = new IndexExecutionBuilderMapper().apply(buildType(INDEXED_OBJECT_TYPE_JSON));
-		legacyPlan.finalizeNode();
-		legacyPlan.getExecutor().project(legacyPc);
+		EngineFlag.useLegacy();
+		JVS legacy = project(JVS.read(payload));
+		EngineFlag.usePlan();
+		JVS plan = project(JVS.read(payload));
 
-		System.setProperty(ProjectionEngine.PROPERTY, ProjectionEngine.PLAN_VALUE);
-		JVS planSource = JVS.read(payload);
-		ProjectionContext planPc = new ProjectionContext();
-		planPc.source = planSource;
-		planPc.target = new JVS();
-		ExecutionBuilder<IndexerAction> planPlan = new IndexExecutionBuilderMapper().apply(buildType(INDEXED_OBJECT_TYPE_JSON));
-		planPlan.finalizeNode();
-		planPlan.getExecutor().project(planPc);
-
-		assertThat(planPc.target.getJsonNode().toString()).isEqualTo(legacyPc.target.getJsonNode().toString());
+		assertThat(plan.getJsonNode().toString()).isEqualTo(legacy.getJsonNode().toString());
 	}
 
 	@Test
-	@DisplayName("Documented difference: mutating the source after projection only leaks into the "
-			+ "target under the legacy engine, not PLAN")
+	@DisplayName("PLAN's target is a deep copy: changing the source after projection leaves it unchanged; "
+			+ "legacy's target shares the source's nodes")
 	void planDoesNotShareReferencesWithSource() throws Exception {
-		assumeTrue(indexPlanAvailable(), "solr_fields.json fixture did not resolve in this environment");
-
 		String payload = """
 				{"title": "annual-report", "content": {"mls": [{"lang":"en","text":"original"}]}}""";
 
-		// Legacy: IndexerAction stores pc.source's own ObjectNode for the "content" field by
-		// reference (on.set(field, val)); mutating the source after the fact leaks through.
-		JVS legacySource = JVS.read(payload);
-		ProjectionContext legacyPc = new ProjectionContext();
-		legacyPc.source = legacySource;
-		legacyPc.target = new JVS();
-		ExecutionBuilder<IndexerAction> legacyPlan = new IndexExecutionBuilderMapper().apply(buildType(INDEXED_OBJECT_TYPE_JSON));
-		legacyPlan.finalizeNode();
-		legacyPlan.getExecutor().project(legacyPc);
-		legacySource.set("content.mls[0].text", "MUTATED");
-		assertThat(legacyPc.target.getJsonNode().get("content").toString()).contains("MUTATED");
-
-		// PLAN: PlanIndexerAction writes a deep copy via JvsIndexSink; the same mutation does not
-		// leak through.
-		System.setProperty(ProjectionEngine.PROPERTY, ProjectionEngine.PLAN_VALUE);
+		EngineFlag.usePlan();
 		JVS planSource = JVS.read(payload);
-		ProjectionContext planPc = new ProjectionContext();
-		planPc.source = planSource;
-		planPc.target = new JVS();
-		ExecutionBuilder<IndexerAction> planPlan = new IndexExecutionBuilderMapper().apply(buildType(INDEXED_OBJECT_TYPE_JSON));
-		planPlan.finalizeNode();
-		planPlan.getExecutor().project(planPc);
+		JVS planTarget = project(planSource);
+		String planBefore = planTarget.getJsonNode().toString();
+		// The object-valued field really was projected, so the check below is not vacuous.
+		assertThat(planBefore).contains("original");
 		planSource.set("content.mls[0].text", "MUTATED");
-		assertThat(planPc.target.getJsonNode().get("content").toString()).doesNotContain("MUTATED");
+		assertThat(planSource.getJsonNode().toString()).contains("MUTATED");
+		assertThat(planTarget.getJsonNode().toString()).isEqualTo(planBefore);
+
+		// The legacy engine, for the record: the same change reaches its target.
+		EngineFlag.useLegacy();
+		JVS legacySource = JVS.read(payload);
+		JVS legacyTarget = project(legacySource);
+		assertThat(legacyTarget.getJsonNode().toString()).isEqualTo(planBefore);
+		legacySource.set("content.mls[0].text", "MUTATED");
+		assertThat(legacyTarget.getJsonNode().toString()).contains("MUTATED");
 	}
 }

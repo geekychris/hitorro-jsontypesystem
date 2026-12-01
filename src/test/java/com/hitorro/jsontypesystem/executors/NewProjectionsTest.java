@@ -75,18 +75,13 @@ class NewProjectionsTest {
 	}
 
 	/**
-	 * Confirm the type registry can resolve demo_document — either from a real HT_BIN install or
-	 * from the test classpath fallback (src/test/resources/.../golden-config, anchored by its
-	 * config.txt marker — see the module's surefire HT_BIN comment and golden-config/types/).
+	 * Confirm the type registry can resolve demo_document from {@code $HT_BIN/config/types} (a
+	 * hitorro-all checkout, or the golden-config fixture that {@code HtBinFallback} installs when
+	 * HT_BIN has no types).
 	 *
-	 * <p>HITORRO-4: this used to additionally require {@code $HT_BIN/config/types/demo_document.json}
-	 * to exist as a literal file, which is only ever true for a real on-disk install — never for the
-	 * classpath-fallback fixture (which resolves {@code core_string} et al. successfully for every
-	 * other test in this class via {@link JsonTypeSystem}, just not through that file path). That
-	 * made every nested test in this class skip in any environment without a full HT_BIN install,
-	 * even though none of them besides {@link Baseline} actually call {@link #loadDemoDocument()} —
-	 * they build their own inline {@link Type}s. Checking type resolution directly, instead of
-	 * guessing at it via a filesystem path, makes the gate match what the tests actually need.</p>
+	 * <p>HITORRO-4: this used to also require {@code $HT_BIN/config/types/demo_document.json} to exist
+	 * as a file found through {@code Env.getBin()}, which duplicated the lookup JsonTypeSystem already
+	 * does. Asking JsonTypeSystem directly matches what the tests need.</p>
 	 */
 	private static boolean demoDocumentAvailable() {
 		return loadDemoDocument() != null;
