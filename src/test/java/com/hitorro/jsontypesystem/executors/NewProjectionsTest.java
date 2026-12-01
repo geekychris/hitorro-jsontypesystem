@@ -31,7 +31,6 @@ import com.hitorro.jsontypesystem.projections.DocumentStore;
 import com.hitorro.jsontypesystem.projections.EmbeddingProvider;
 import com.hitorro.jsontypesystem.projections.HashingEmbeddingProvider;
 import com.hitorro.jsontypesystem.projections.InMemoryDocumentStore;
-import com.hitorro.util.core.Env;
 import com.hitorro.util.json.String2JsonMapper;
 import com.hitorro.util.json.keys.propaccess.Propaccess;
 import org.junit.jupiter.api.BeforeAll;
@@ -40,7 +39,6 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
 import javax.crypto.spec.SecretKeySpec;
-import java.io.File;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.HexFormat;
@@ -76,16 +74,22 @@ class NewProjectionsTest {
 		}
 	}
 
-	/** Confirm demo_document is on disk and the type registry can see it. */
+	/**
+	 * Confirm the type registry can resolve demo_document — either from a real HT_BIN install or
+	 * from the test classpath fallback (src/test/resources/.../golden-config, anchored by its
+	 * config.txt marker — see the module's surefire HT_BIN comment and golden-config/types/).
+	 *
+	 * <p>HITORRO-4: this used to additionally require {@code $HT_BIN/config/types/demo_document.json}
+	 * to exist as a literal file, which is only ever true for a real on-disk install — never for the
+	 * classpath-fallback fixture (which resolves {@code core_string} et al. successfully for every
+	 * other test in this class via {@link JsonTypeSystem}, just not through that file path). That
+	 * made every nested test in this class skip in any environment without a full HT_BIN install,
+	 * even though none of them besides {@link Baseline} actually call {@link #loadDemoDocument()} —
+	 * they build their own inline {@link Type}s. Checking type resolution directly, instead of
+	 * guessing at it via a filesystem path, makes the gate match what the tests actually need.</p>
+	 */
 	private static boolean demoDocumentAvailable() {
-		try {
-			File binDir = Env.getBin();
-			if (binDir == null) return false;
-			File demo = new File(binDir, "config/types/demo_document.json");
-			return demo.isFile() && loadDemoDocument() != null;
-		} catch (Throwable t) {
-			return false;
-		}
+		return loadDemoDocument() != null;
 	}
 
 	/** Build a Type from an inline JSON blob (used to add projection-group annotations). */

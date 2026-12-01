@@ -39,6 +39,7 @@ import com.hitorro.util.typesystem.TypeFieldDataType;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Predicate;
 
 
@@ -68,8 +69,23 @@ public class Type extends BaseT implements TypeBaseIntf {
 
     private IndexSeeker indexSeeker;
 
+    /**
+     * One {@link HashCache} per {@code name}, shared across every caller. Before HITORRO-4 this
+     * constructed a brand-new {@code HashCache} on every call, so any caller that doesn't hold onto
+     * a long-lived mapper/cache reference (e.g. a mapper built fresh per request, as
+     * {@code RemoveAddFieldMapper.get(...)} does in hitorro-objretrieval) silently rebuilt its
+     * {@link ExecutionBuilder} plan from scratch on every call instead of reusing a cached one.
+     * {@code name} must uniquely identify the (kind, tag-selection) combination — callers that
+     * already build a tag-qualified cache key (e.g. {@code BaseProjectionMapper.buildCacheKey}) keep
+     * working unchanged; only the first mapper registered for a given {@code name} is used to build
+     * the shared cache, consistent with the pre-fix behavior where repeated calls for the same name
+     * already implicitly assumed the same mapper.
+     */
+    private static final Map<String, HashCache<Type, ExecutionBuilder>> sharedExecBuilderCaches = new ConcurrentHashMap<>();
+
     public static HashCache<Type, ExecutionBuilder> getExecBuilderCache(String name, BaseMapper<Type, ExecutionBuilder> mapper) {
-        return new HashCache<Type, ExecutionBuilder>(1000000, true, null, name, mapper);
+        return sharedExecBuilderCaches.computeIfAbsent(name,
+                n -> new HashCache<Type, ExecutionBuilder>(1000000, true, null, n, mapper));
     }
 
     public String toString() {

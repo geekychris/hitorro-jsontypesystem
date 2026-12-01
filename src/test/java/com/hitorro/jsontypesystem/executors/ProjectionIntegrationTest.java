@@ -46,10 +46,19 @@ import static org.assertj.core.api.Assertions.*;
  * Builds real Type objects from JSON configs, constructs ExecutionBuilders,
  * and projects JVS documents through them.
  *
- * Requires the type system and solr field config to be accessible via Env.
+ * <p>HITORRO-4: this class used to be entirely {@code @Disabled}, requiring a real HT_BIN install.
+ * Only {@link IndexProjection} actually needs field-type config beyond what the test classpath's
+ * golden-config fixture resolves (core_string/core_long et al. already work there, same mechanism
+ * NewProjectionsTest relies on) — it additionally needs {@code jsonconfigs/solr_fields.json} for
+ * {@link IndexerAction} to resolve a {@link com.hitorro.jsontypesystem.SolrFieldType} per method.
+ * A best-effort fixture now exists at
+ * {@code src/test/resources/.../golden-config/jsonconfigs/solr_fields.json}, inferred from
+ * {@code SolrFieldTypes}'/{@code Name2JsonMapper}'s conventions but not yet confirmed against a
+ * real Maven run (no JDK/Maven toolchain was available while writing this) — {@link IndexProjection}
+ * stays {@code @Disabled} until that's verified; {@link EnrichProjection} and {@link EmptyProjection}
+ * don't touch solr field-type config at all and run unconditionally now.</p>
  */
 @DisplayName("Projection Integration Tests")
-@Disabled("Requires full runtime config (types + jsonconfigs). Run manually with -DHT_BIN=<hitorro-root>")
 class ProjectionIntegrationTest implements TestPlus {
 
 	private static final String2JsonMapper jsonMapper = new String2JsonMapper();
@@ -80,6 +89,8 @@ class ProjectionIntegrationTest implements TestPlus {
 
 	@Nested
 	@DisplayName("Index projection")
+	@Disabled("Needs jsonconfigs/solr_fields.json to resolve via the classpath-fallback config base; "
+			+ "a best-effort fixture was added but not yet verified against a real Maven/JDK run")
 	class IndexProjection {
 
 		@Test
