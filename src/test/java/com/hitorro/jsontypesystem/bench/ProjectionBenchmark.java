@@ -30,25 +30,27 @@ import com.hitorro.jsontypesystem.executors.FingerprintFactory;
 import com.hitorro.jsontypesystem.executors.IndexExecutionBuilderMapper;
 import com.hitorro.jsontypesystem.executors.IndexerAction;
 import com.hitorro.jsontypesystem.executors.ProjectionContext;
-import com.hitorro.jsontypesystem.projections.plan.ProjectionEngine;
+import com.hitorro.jsontypesystem.testsupport.EngineFlag;
+import com.hitorro.jsontypesystem.testsupport.HtTestConfig;
 import com.hitorro.util.json.String2JsonMapper;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import java.security.MessageDigest;
 
 /**
- * HITORRO-4 benchmark harness — a plain class (not matched by surefire's default
- * {@code **}{@code /*Test.java} include pattern), run deliberately via {@code mvn test -Pbench},
- * which overrides surefire's includes to this class only. Hand-rolled warm-up-then-time, not JMH
- * (lower build-script risk, no new annotation-processing plugin), per the agreed plan.
+ * HITORRO-4 benchmark harness, run with {@code mvn test -Pbench} (the profile limits surefire to
+ * {@code *Benchmark.java}; the default build does not run it). It is a hand-written
+ * warm-up-then-time loop, not JMH: no forking, no per-iteration statistics, and the JIT state
+ * carries over between measurements in one JVM. Treat differences of a few tenths of a microsecond
+ * as noise.
  *
- * <p>Each kind is measured on a fresh {@link JVS#read} per iteration (not a shared/reused
- * document), matching the ticket's "fresh deep copies" measurement methodology. Numbers are
- * printed, not asserted — hardware in whatever environment runs this varies; see
- * {@code docs/projection-engine-report.md} for the numbers this produced (or, if no JDK/Maven
- * toolchain was available, a note that it was never run).</p>
+ * <p>Each comparison is timed legacy, then PLAN, then legacy again, so an ordering or warm-up effect
+ * shows up as a gap between the two legacy numbers. Every iteration projects a fresh
+ * {@link JVS#read} of the same small document. Numbers are printed, not asserted; see
+ * {@code docs/projection-engine-report.md} for recorded runs.</p>
  */
 @DisplayName("Projection engine benchmark (run via mvn test -Pbench)")
 class ProjectionBenchmark {
@@ -63,9 +65,17 @@ class ProjectionBenchmark {
 		return t;
 	}
 
+	private EngineFlag engineFlag;
+
+	@BeforeEach
+	void setUp() {
+		engineFlag = EngineFlag.save();
+		HtTestConfig.assumeCoreTypes();
+	}
+
 	@AfterEach
-	void clearFlag() {
-		System.clearProperty(ProjectionEngine.PROPERTY);
+	void restoreEngineFlag() {
+		engineFlag.restore();
 	}
 
 	private interface DocProjector {
@@ -115,38 +125,32 @@ class ProjectionBenchmark {
 				  {"name": "content", "type": "core_mls",    "groups": [{"name": "index", "method": "text"}]}
 				]}""");
 
-		ExecutionBuilder<IndexerAction> legacyPlan;
-		try {
-			legacyPlan = new IndexExecutionBuilderMapper().apply(t);
-			legacyPlan.finalizeNode();
-		} catch (IllegalStateException notConfigured) {
-			System.out.println("[bench] skipping index benchmark: solr_fields.json did not resolve ("
-					+ notConfigured.getMessage() + ")");
-			return;
-		}
-		double legacyMicros = timeMicrosPerOp("index (legacy IndexerAction)", fresh -> {
+		HtTestConfig.assumeIndexConfig();
+		EngineFlag.useLegacy();
+		ExecutionBuilder<IndexerAction> legacyPlan = new IndexExecutionBuilderMapper().apply(t);
+		DocProjector legacy = fresh -> {
 			ProjectionContext pc = new ProjectionContext();
 			pc.source = fresh;
 			pc.target = new JVS();
 			legacyPlan.getExecutor().project(pc);
-		});
-
-		System.setProperty(ProjectionEngine.PROPERTY, ProjectionEngine.PLAN_VALUE);
+		};
+		EngineFlag.usePlan();
 		ExecutionBuilder<IndexerAction> planPlan = new IndexExecutionBuilderMapper().apply(buildType("""
 				{"name": "bench_index_plan", "fields": [
 				  {"name": "title",   "type": "core_string", "groups": [{"name": "index", "method": "identifier"}]},
 				  {"name": "content", "type": "core_mls",    "groups": [{"name": "index", "method": "text"}]}
 				]}"""));
-		planPlan.finalizeNode();
-		double planMicros = timeMicrosPerOp("index (PLAN PlanIndexerAction)", fresh -> {
+		DocProjector plan = fresh -> {
 			ProjectionContext pc = new ProjectionContext();
 			pc.source = fresh;
 			pc.target = new JVS();
 			planPlan.getExecutor().project(pc);
-		});
-
-		System.out.printf("[bench] index legacy=%.2fus plan=%.2fus delta=%.2fus%n",
-				legacyMicros, planMicros, planMicros - legacyMicros);
+		};
+		double legacyMicros = timeMicrosPerOp("index (legacy IndexerAction)", legacy);
+		double planMicros = timeMicrosPerOp("index (PLAN PlanIndexerAction)", plan);
+		double legacyAgain = timeMicrosPerOp("index (legacy IndexerAction, again)", legacy);
+		System.out.printf("[bench] index legacy=%.2fus plan=%.2fus legacy-again=%.2fus%n",
+				legacyMicros, planMicros, legacyAgain);
 	}
 
 	@Test
@@ -158,36 +162,48 @@ class ProjectionBenchmark {
 				  {"name": "content", "type": "core_mls",    "groups": [{"name": "fingerprint"}]}
 				]}""");
 
-		ExecutionBuilder<FingerprintAction> legacyPlan = fingerprintPlan(t);
-		timeMicrosPerOp("fingerprint (legacy walk)", fresh -> {
+		EngineFlag.useLegacy();
+		ExecutionBuilder<FingerprintAction> legacyPlan = fingerprintPlan(t, false);
+		// The PLAN walk only applies to a mapper that opts in (supportsPlanEngine); no production
+		// fingerprint mapper does yet, so this uses an opted-in copy, as PlanEngineDeclarationOrderTest does.
+		EngineFlag.usePlan();
+		ExecutionBuilder<FingerprintAction> planPlan = fingerprintPlan(buildType("""
+				{"name": "bench_fp_plan", "fields": [
+				  {"name": "title",   "type": "core_string", "groups": [{"name": "fingerprint"}]},
+				  {"name": "content", "type": "core_mls",    "groups": [{"name": "fingerprint"}]}
+				]}"""), true);
+		DocProjector legacy = fresh -> {
 			ProjectionContext pc = new ProjectionContext();
 			pc.source = fresh;
 			pc.target = new JVS();
 			pc.fingerprint = MessageDigest.getInstance("SHA-256");
 			legacyPlan.getExecutor().project(pc);
-		});
-
-		System.setProperty(ProjectionEngine.PROPERTY, ProjectionEngine.PLAN_VALUE);
-		ExecutionBuilder<FingerprintAction> planPlan = fingerprintPlan(buildType("""
-				{"name": "bench_fp_plan", "fields": [
-				  {"name": "title",   "type": "core_string", "groups": [{"name": "fingerprint"}]},
-				  {"name": "content", "type": "core_mls",    "groups": [{"name": "fingerprint"}]}
-				]}"""));
-		timeMicrosPerOp("fingerprint (PLAN walk)", fresh -> {
+		};
+		DocProjector plan = fresh -> {
 			ProjectionContext pc = new ProjectionContext();
 			pc.source = fresh;
 			pc.target = new JVS();
 			pc.fingerprint = MessageDigest.getInstance("SHA-256");
 			planPlan.getExecutor().project(pc);
-		});
+		};
+		double legacyMicros = timeMicrosPerOp("fingerprint (legacy walk)", legacy);
+		double planMicros = timeMicrosPerOp("fingerprint (PLAN walk)", plan);
+		double legacyAgain = timeMicrosPerOp("fingerprint (legacy walk, again)", legacy);
+		System.out.printf("[bench] fingerprint legacy=%.2fus plan=%.2fus legacy-again=%.2fus%n",
+				legacyMicros, planMicros, legacyAgain);
 	}
 
-	private static ExecutionBuilder<FingerprintAction> fingerprintPlan(Type t) {
+	private static ExecutionBuilder<FingerprintAction> fingerprintPlan(Type t, boolean planEngine) {
 		com.hitorro.jsontypesystem.executors.BaseProjectionFactoryMapper<FingerprintAction> mapper =
 				new com.hitorro.jsontypesystem.executors.BaseProjectionFactoryMapper<>() {
 					{
 						predicate = (java.util.function.Predicate<com.hitorro.jsontypesystem.BaseT>)
 								com.hitorro.jsontypesystem.grouppredicates.GroupNameFilter.fingerprintFilter;
+					}
+
+					@Override
+					protected boolean supportsPlanEngine() {
+						return planEngine;
 					}
 
 					@Override
