@@ -1,14 +1,52 @@
 # HITORRO-4: projections engine — results report
 
-Scope delivered this pass, across three repos (`hitorro-jsontypesystem`, `hitorro-index`,
+Scope delivered across three repos (`hitorro-jsontypesystem`, `hitorro-index`,
 `hitorro-objretrieval`), branch `sdlc/hitorro-4-projections-engine-compiled-type-direc` in each.
+This is the second implementation pass; the first was rejected on review for two reasons, both
+addressed here (see "Changes made in this (second) pass" below): the two explicitly-named real
+callers (`JVSLuceneIndexWriter`/`LuceneExecutionBuilderMapper`, `JVS2SolrMapper`) were not wired to
+the flag, and the flag's walk-order change had a blast radius wider than what was differentially
+tested.
 
 **No Java/Maven toolchain was available in this environment** (no `java`, no `mvn`, no `~/.m2`,
-no `sudo`/apt to install one, no outbound network to fetch a JDK). Nothing in this report — no
-test, no benchmark number — has actually been run. Every change was written by reading the real
-source and cross-checking signatures by hand (grep, not a compiler). That is the single most
-important caveat in this document; treat every "pins"/"asserts"/"confirms" claim below as "this is
-what the test is designed to prove, not run-and-confirmed."
+no `sudo`/apt to install one, no outbound network to fetch a JDK or any package). This was
+re-verified at the start of this pass and is still true. Nothing in this report — no test, no
+benchmark number — has actually been run. Every change was written by reading the real source and
+cross-checking signatures by hand (grep, not a compiler). That is the single most important
+caveat in this document; treat every "pins"/"asserts"/"confirms" claim below as "this is what the
+test is designed to prove, not run-and-confirmed."
+
+## Changes made in this (second) pass
+
+1. **Contained the flag's blast radius.** `BaseProjectionFactoryMapper` previously checked
+   `ProjectionEngine.isPlanEngine()` directly in `apply()`, so setting the global flag changed walk
+   order (`Type.visitDeclarationOrder` instead of `Type.visit`) for **every** subclass at once —
+   including `hitorro-index`'s real `LuceneExecutionBuilderMapper` and `hitorro-objretrieval`'s
+   real Solr/remove mappers, none of which had been checked for order-sensitivity. Added
+   `protected boolean supportsPlanEngine()` (default `false`) and a final `usePlanEngine()` =
+   `supportsPlanEngine() && ProjectionEngine.isPlanEngine()`; `apply()` now gates on
+   `usePlanEngine()`. Only `IndexExecutionBuilderMapper` and (new this pass)
+   `LuceneExecutionBuilderMapper` override it to `true`. `PlanEngineDeclarationOrderTest` now
+   proves both halves: a kind that opts in sees declaration order under the flag, and the real
+   production `FingerprintExecutionBuilderMapper` (and, in a dedicated assertion, every other
+   production mapper except `IndexExecutionBuilderMapper`) does **not**, even with the flag set.
+   This directly closes the review's "major" finding about redact/fingerprint/real-Lucene/real-Solr
+   being silently reordered by a flag flip meant to validate one kind.
+2. **Wired the real Lucene caller.** `LuceneExecutionBuilderMapper.getFactory()` now returns
+   `PlanLuceneIndexerFactory` under the flag (new `PlanLuceneIndexerAction`, new `LuceneSink`
+   implementing jsontypesystem's `IndexSink`). `LuceneSink` deliberately delegates straight to
+   `LuceneProjectionContext.addField` — the exact method the legacy `LuceneIndexerAction` already
+   calls — so there is only one implementation of the field-shape logic (store/tokenize/docValues/
+   textmarkup-NER-rewrite) for both engines to share; they cannot drift from each other on that
+   dimension. See "hitorro-index" below for what else moved.
+3. **Investigated the real Solr caller and found there's nothing to port.** `JVS2SolrMapper`'s
+   `apply()` already returns a plain `JVS` built via jsontypesystem's own
+   `IndexExecutionBuilderMapper`/`IndexerAction` — this repo has no `SolrInputDocument`-construction
+   code anywhere, under either engine (confirmed by grep: zero hits for `SolrInputDocument` in
+   `hitorro-objretrieval/src/main`). So `JVS2SolrMapper` already transitively inherits the PLAN
+   engine the moment `IndexExecutionBuilderMapper` opts in — no hitorro-objretrieval code change
+   was needed or possible for the dispatch itself. A new differential test proves this transitively
+   correct rather than just asserting it. See "hitorro-objretrieval" below.
 
 ## What changed
 
@@ -87,15 +125,7 @@ what the test is designed to prove, not run-and-confirmed."
 
 ### hitorro-index (Lucene caller)
 
-Commits `902de3b`, `3d4ec4d`, `961f734`, `616296c`. All self-contained quick wins — **none of
-these wire the new jsontypesystem engine in**; that integration (a `LuceneSink` implementing
-`IndexSink`, `JVSLuceneIndexWriter` dispatching on the flag, a Lucene-side differential test) is
-explicitly deferred, not attempted this pass. Reason: `LuceneIndexerAction`/`LuceneProjectionContext`
-build real Lucene `IndexableField`s through a fair amount of field-type-specific logic I did not
-have a way to compile-check; doing that integration blind, on top of everything else in this pass,
-was a worse risk/value trade than shipping the four independent fixes below cleanly. Declaration
-order and the shared-plan-cache, however, already apply to hitorro-index automatically once it
-depends on the new jsontypesystem jar — no hitorro-index code change needed for those two.
+**Quick wins** (unchanged from the first pass):
 
 1. **`FieldPatternAnalyzerWrapper.getWrappedAnalyzer` memoization.** Was a full linear regex scan
    plus a fresh `new NERMarkupLanguageAnalyzer(lang)` on every call for textmarkup fields. Now
@@ -116,32 +146,96 @@ depends on the new jsontypesystem jar — no hitorro-index code change needed fo
    bracket-markup extraction plus stemming, no `.bin` model files. The ticket's claim about
    "missing OpenNLP models retried on every call" must live in `hitorro-all`'s NLP integration
    (not checked out in this workspace), not in this repo. No fix made; none was needed here.
+6. **New this pass: `LuceneIndexerAction`'s constructor now fails loudly** for an index method with
+   no entry in `lucene_fields.json`, mirroring jsontypesystem's own `IndexerAction` fix from the
+   first pass. Previously it silently skipped the field on every `project()` call forever. This is
+   the same documented class of exception as `IndexerAction`'s: output-changing only for a broken
+   config, not for anything the demo corpus or any existing test exercises (grepped: no existing
+   hitorro-index test builds a typed document through `LuceneExecutionBuilderMapper` at all before
+   this pass — every prior test either has no `type` field, so it takes the untyped
+   `createSimpleDocument` fallback, or calls `LuceneProjectionContext.addField` directly, bypassing
+   `LuceneIndexerAction`'s constructor entirely).
+
+**PLAN engine wiring (new this pass) — closes the first pass's biggest gap:**
+
+- `LuceneExecutionBuilderMapper` now overrides `supportsPlanEngine()` to `true` and
+  `getFactory()` returns `new ExecutionBuilder(new PlanLuceneIndexerFactory())` under the flag
+  (`new ExecutionBuilder(new LuceneIndexerFactory())` otherwise — unchanged).
+- `PlanLuceneIndexerAction` (new): same `LuceneFieldType`/method/lang/isMulti field-name
+  resolution as `LuceneIndexerAction`, same fail-loud-at-construction check, but writes through
+  `LuceneSink` instead of calling `LuceneProjectionContext.addField` directly.
+- `LuceneSink implements IndexSink` (new): `emit(fieldName, value, lang, isMulti)` delegates
+  straight to `context.addField(fieldName, value, fieldType, lang)` — the identical method the
+  legacy action calls. There is exactly one implementation of "how a value becomes Lucene
+  `IndexableField`s"; the PLAN path cannot diverge from the legacy path on that logic because it
+  calls the same code, not a reimplementation of it.
+- `JVSLuceneIndexWriter` needed **no change**: its `executionBuilderCache` is keyed off
+  `LuceneExecutionBuilderMapper.me`, so the dispatch happens inside the mapper it already holds a
+  reference to.
+- New tests: `LuceneExecutionBuilderMapperCharacterizationTest` (pins the real Lucene field output
+  — name, concrete class, stored flag, value — for a tokenized i18n text field, a non-tokenized
+  identifier field with doc-values, a textmarkup field's NER-bracket rewrite, and the new fail-loud
+  constructor check; field-type config is injected via `LuceneFieldTypes.loadFrom`, no `HT_BIN`
+  needed) and `LuceneIndexProjectionDifferentialTest` (legacy vs PLAN over a mixed-field type
+  covering all four shapes in one document, plus the PLAN-only fail-loud-for-unknown-method check).
+  This closes the review's "no characterization test exists for the real Lucene field output"
+  finding — the real `LuceneExecutionBuilderMapper`/`LuceneIndexerAction`, not jsontypesystem's own
+  synthetic "index" kind, is now pinned and differentially proven.
 
 ### hitorro-objretrieval (Solr caller)
 
-Commit `e19dcea`. `BaseProjectionMapper.setCache()` now calls `mapper.setCacheKey(cacheKey)`
-(one line) so its already-tag-qualified cache key is carried on the mapper instance consistently
-with the new jsontypesystem `getCacheKey()` convention. Two new characterization tests:
-`JVS2JVSRemoveMapperCharacterizationTest` (fully runnable — no Solr config dependency; also
-confirms the `.me` singleton bug never reached this repo's remove path, since
-`JVS2JVSRemoveMapper.getMapper()` constructs `RemoveExecutionBuilderMapper` directly) and
-`JVS2SolrMapperCharacterizationTest` (pins that `apply()` returns a projected `JVS` — never a
-`SolrInputDocument`, there is no Solr-document conversion anywhere in this repo today — and
-self-skips if `solr_fields.json` doesn't resolve, same reasoning as the jsontypesystem index
-tests). `JVS2SolrMapper`/`JVS2JVSRemoveMapper`/`FixupRetriever`'s own PLAN-engine wiring (a
-`SolrSink` implementing `IndexSink`) is deferred for the same reason as hitorro-index's.
+`BaseProjectionMapper.setCache()` calls `mapper.setCacheKey(cacheKey)` (one line) so its
+already-tag-qualified cache key is carried on the mapper instance consistently with jsontypesystem's
+`getCacheKey()` convention.
+
+**The "wire `JVS2SolrMapper`/`JVS2JVSRemoveMapper` behind the flag" ask, resolved by investigation,
+not by writing a `SolrSink`:** `JVS2SolrMapper.getMapper()` returns a plain
+`com.hitorro.jsontypesystem.executors.IndexExecutionBuilderMapper` — the exact same production
+class jsontypesystem's own index-kind differential tests already cover — and `apply()` returns
+`pc.target`, a plain `JVS`. This repo has **no `SolrInputDocument`-construction code anywhere**
+(`grep -r SolrInputDocument src/main` returns nothing), under either engine, today or before this
+pass. So:
+- the "SolrSink implementing IndexSink" the ticket describes has nothing to attach to in this repo
+  — there is no Solr-specific output format being built here to intercept;
+- `JVS2SolrMapper` already transitively inherits the PLAN engine the moment
+  `IndexExecutionBuilderMapper` opts in (`BaseProjectionMapper.project()` → `cache.get(type)` →
+  `mapper.apply(type)` → `BaseProjectionFactoryMapper.apply()`, the same method the blast-radius
+  fix above changed) — **no hitorro-objretrieval code change was needed or possible** for the
+  dispatch itself;
+- `JVS2JVSRemoveMapper.getMapper()` returns `RemoveExecutionBuilderMapper`, which (per the
+  blast-radius fix) does not opt into the PLAN engine at all, so it's structurally unaffected by
+  the flag — correct, since remove isn't differentially proven this pass.
+
+New test: `JVS2SolrMapperPlanEngineDifferentialTest` runs `JVS2SolrMapper.apply()` once with the
+flag unset and once with `PLAN` set (two separately-constructed `Type` instances — `Type` has no
+`equals`/`hashCode` override, so `Type.getExecBuilderCache`'s shared-per-name cache keys by object
+identity; reusing one `Type` across both calls would let the cache's first build satisfy the
+second lookup without ever re-invoking the mapper under the new flag state, silently passing even
+if the wiring were broken) and asserts the projected JSON is identical. Needs the same
+`solr_fields.json`/`HT_BIN` as `JVS2SolrMapperCharacterizationTest` to actually execute (see
+"Coverage gaps" below) — both tests now print a loud `SKIPPING ...` line to stderr before handing
+off to `Assume`, instead of skipping silently, per the review's note that this was the one piece of
+the suite whose "full" treatment depended on actually running.
+
+Existing characterization tests unchanged: `JVS2JVSRemoveMapperCharacterizationTest` (fully
+runnable — no Solr config dependency) and `JVS2SolrMapperCharacterizationTest` (pins that
+`apply()` returns a projected `JVS`, never a `SolrInputDocument`).
 
 ## Benchmarks
 
-**Not run — no toolchain.** `hitorro-jsontypesystem/pom.xml` gained a `-Pbench` profile
-(`mvn test -Pbench` runs only `ProjectionBenchmark`, excluded from the default `*Test.java`
-includes by name) measuring, per kind, on a fresh `JVS.read()` per iteration: enrich (baseline walk
-cost), index (legacy `IndexerAction` vs PLAN `PlanIndexerAction`), fingerprint (legacy walk vs PLAN
-declaration-order walk). It prints microseconds/op; it does not assert thresholds, since hardware
-varies. hitorro-index's own writer-stage/8-thread benchmark numbers from the study (2.56 ms/doc,
-390 docs/s @ 1 thread, 674 docs/s @ 8 threads) are **not reproduced** — that requires the deferred
-Lucene engine wiring (item above). Whoever runs this with a real JDK+Maven should run
-`mvn test -Pbench` in hitorro-jsontypesystem and paste the output here.
+**Still not run — no toolchain, re-confirmed at the start of this pass** (no `java`, no `mvn`,
+no `~/.m2`, no package manager access, no outbound network). `hitorro-jsontypesystem/pom.xml` has
+a `-Pbench` profile (`mvn test -Pbench` runs only `ProjectionBenchmark`) measuring, per kind, on a
+fresh `JVS.read()` per iteration: enrich (baseline walk cost), index (legacy `IndexerAction` vs
+PLAN `PlanIndexerAction`), fingerprint (legacy walk vs PLAN declaration-order walk). It does not
+yet have a Lucene-specific stage (now that the Lucene engine is wired, this is the natural next
+addition — a `LuceneExecutionBuilderMapperBenchmark` in hitorro-index comparing legacy vs PLAN
+field construction, plus the study's writer-stage/1-and-8-thread numbers). hitorro-index's own
+writer-stage numbers from the study (2.56 ms/doc, 390 docs/s @ 1 thread, 674 docs/s @ 8 threads)
+are still **not reproduced** — that now only needs a JDK+Maven, not further engine wiring, since
+both engines are wired for Lucene as of this pass. Whoever runs this with a real JDK+Maven should
+run `mvn test -Pbench` in hitorro-jsontypesystem, add the Lucene-side benchmark in hitorro-index,
+and paste the output here.
 
 ## Differences found between legacy and PLAN engines
 
@@ -166,47 +260,79 @@ Lucene engine wiring (item above). Whoever runs this with a real JDK+Maven shoul
    the switch (any stored/cached fingerprint is invalidated), exactly as the ticket anticipated —
    but the mechanism is "HashMap bucket order → declaration order," not "nondeterministic from run
    to run."
-3. **No other differences are designed in.** Scalar-valued fields, redact/validate/materialize/i18n/
-   vectorize/enrich/remove kinds: the PLAN engine changes only field/group *walk order* (via
-   `Type.visitDeclarationOrder`) and *which cache entry* a plan lives in (shared-by-name, already
-   true for both engines after the quick win) — it does not change any Action class's logic for
-   those seven kinds. Only fingerprint (order-sensitive by design) and index (the one explicit
-   output rewrite) have a designed difference.
+3. **Lucene index kind: no designed difference.** Unlike jsontypesystem's own "index" kind,
+   `PlanLuceneIndexerAction`'s `LuceneSink` delegates to the exact same
+   `LuceneProjectionContext.addField` the legacy `LuceneIndexerAction` calls — both engines write
+   through the identical method, so there is no reference-vs-copy difference to document for
+   Lucene specifically (`addField` already derives a primitive `textValue` and never retains the
+   source `JsonNode`). `LuceneIndexProjectionDifferentialTest` asserts byte-for-byte identical
+   `Document` output, not "identical except for a named difference."
+4. **Every kind that has not opted into `supportsPlanEngine()` is now structurally guaranteed
+   unaffected by the flag**, not just believed to be: `BaseProjectionFactoryMapper.apply()` gates
+   the declaration-order walk on `usePlanEngine()` (= `supportsPlanEngine() && ` the global flag),
+   and only `IndexExecutionBuilderMapper`/`LuceneExecutionBuilderMapper` override
+   `supportsPlanEngine()` to `true`. `PlanEngineDeclarationOrderTest.onlyIndexKindOptsInThisPass()`
+   asserts every other production mapper in jsontypesystem (enrich/remove/redact/validate/
+   fingerprint/materialize/i18n/vectorize) still returns `false`. This directly closes the first
+   pass's "major" finding: setting the flag to validate the index kind can no longer silently
+   reorder redact, fingerprint, or any other untested kind's walk, in any repo.
+5. **No other differences are designed in.** The scalar-valued-field kinds the registry plumbs in
+   but doesn't port this pass (redact/validate/materialize/i18n/vectorize/enrich/remove) are
+   unaffected by the flag at all per point 4 above, not merely unlikely to be affected.
 
 ## Test counts and coverage
 
 Written, not run. By repo:
 
 - **hitorro-jsontypesystem**: 2 modified existing test classes (`NewProjectionsTest`,
-  `ProjectionIntegrationTest`), 7 new test classes (`RemoveCharacterizationTest`,
+  `ProjectionIntegrationTest`), 7 new/changed test classes (`RemoveCharacterizationTest`,
   `EnrichCharacterizationTest`, `FingerprintOrderingTest`, `ExecBuilderCacheTest`,
-  `PlanEngineDeclarationOrderTest`, `IndexProjectionDifferentialTest`, `IndexProjectionJqwikTest`),
-  plus `ProjectionBenchmark` (not a correctness test). Covers: the three quick wins, the
-  declaration-order walk (both that it changes fingerprint order under PLAN and that it doesn't
-  under legacy), the index kind's reference-sharing difference, and a 50-trial jqwik property run
-  over generated title/body text for the index kind.
+  `PlanEngineDeclarationOrderTest` — rewritten this pass to prove per-kind containment, not just
+  the declaration-order mechanics — `IndexProjectionDifferentialTest`, `IndexProjectionJqwikTest`),
+  plus `ProjectionBenchmark` (not a correctness test). Covers: the three first-pass quick wins, the
+  declaration-order walk (that it changes fingerprint order for a kind that opts in, that it does
+  **not** for a kind that doesn't — including the real `FingerprintExecutionBuilderMapper` — and
+  that no production mapper besides `IndexExecutionBuilderMapper` opts in), the index kind's
+  reference-sharing difference, and a 50-trial jqwik property run over generated title/body text
+  for the index kind.
 - **hitorro-index**: 1 new test method set in `FieldPatternAnalyzerWrapperTest` (memoization),
   `JVSLuceneIndexWriterConcurrencyTest` (8-thread write, all docs retrievable), new
   `JVSLuceneSearcherRefreshTest` (old reader actually closed after refresh), new
   `LuceneFieldTypesTest` (narrowed catch, "not configured" path only — "configured but broken"
-  needs a real HT_BIN install to construct safely and is not covered).
-- **hitorro-objretrieval**: 2 new test classes (`JVS2JVSRemoveMapperCharacterizationTest` fully
-  runnable; `JVS2SolrMapperCharacterizationTest` self-skips without `solr_fields.json`/HT_BIN).
+  needs a real HT_BIN install to construct safely and is not covered), and (new this pass)
+  `LuceneExecutionBuilderMapperCharacterizationTest` (real Lucene field output: tokenized i18n
+  text, non-tokenized identifier with doc-values, textmarkup NER rewrite, fail-loud-for-unknown-
+  method — all runnable without `HT_BIN` via `LuceneFieldTypes.loadFrom`) and
+  `LuceneIndexProjectionDifferentialTest` (legacy vs PLAN, same four field shapes in one document,
+  plus the PLAN-only fail-loud check).
+- **hitorro-objretrieval**: 2 existing test classes unchanged (`JVS2JVSRemoveMapperCharacterizationTest`
+  fully runnable; `JVS2SolrMapperCharacterizationTest`, now with a loud stderr line on skip instead
+  of a silent `Assume`), plus (new this pass) `JVS2SolrMapperPlanEngineDifferentialTest` (same
+  loud-skip pattern; proves the transitive PLAN wiring through `IndexExecutionBuilderMapper`
+  produces identical `JVS2SolrMapper.apply()` output).
 
 **Coverage gaps, explicit:**
-- The `solr_fields.json`/`lucene_fields.json` classpath-fallback fixture location is a best-effort
-  guess (matched against the one proven-working example, `golden-config/types/core_string.json`),
-  never confirmed to load. Every test that depends on it self-skips rather than asserting
-  unverified behavior; `ProjectionIntegrationTest.IndexProjection` stays `@Disabled` for the same
-  reason.
+- The `solr_fields.json` classpath-fallback fixture (jsontypesystem's `golden-config` only) is
+  still a best-effort guess, never confirmed to load. Every test that depends on it —
+  `ProjectionIntegrationTest.IndexProjection`, `IndexProjectionDifferentialTest`,
+  `IndexProjectionJqwikTest`, `JVS2SolrMapperCharacterizationTest`,
+  `JVS2SolrMapperPlanEngineDifferentialTest` — self-skips (now with a loud stderr line) rather than
+  asserting unverified behavior. **This is no longer true for Lucene**: `LuceneFieldTypes` already
+  had a `loadFrom(JsonNode)` test-bypass entry point from the first pass, and this pass's new
+  Lucene tests use it directly, so they do not depend on `HT_BIN` and should actually run.
+  `SolrFieldTypes` (jsontypesystem) has no equivalent bypass — its `solrFieldTypeCache` is a
+  `SingletonCache` whose exact `get()`/caching contract lives in `hitorro-util`, not checked out in
+  this workspace and not available as a jar to inspect; adding one blind, the same way
+  `LuceneFieldTypes.loadFrom` was added in the first pass, was judged too risky to do without being
+  able to compile-check it. This is the one remaining environmental gap from the original review
+  that this pass did not close — see "Out of scope" below.
 - `net.jqwik:jqwik:1.9.1`'s coordinate/version is from memory, not verified against Maven Central
   (no network here).
 - No differential/benchmark coverage exists yet for redact/validate/materialize/i18n/vectorize —
-  the registry plumbs them in, but (per the agreed index-first scope) only index got the full
-  differential+benchmark treatment this pass.
-- hitorro-index's Lucene engine wiring and hitorro-objretrieval's Solr engine wiring (the actual
-  `LuceneSink`/`SolrSink` implementing `IndexSink`, dispatched from `JVSLuceneIndexWriter`/
-  `JVS2SolrMapper` on the flag) are not implemented — see "Out of scope," item added this pass.
+  the registry plumbs them in, but (per the agreed index-first scope) only index (both Lucene and
+  jsontypesystem's own kind) got the full differential+benchmark treatment. This is now
+  structurally enforced, not just a convention: see "Differences found," point 4.
+- Benchmarks are written but not run (no toolchain) — see "Benchmarks" above.
 
 ## Out of scope (per the ticket, needs Chris's decision — not implemented)
 
@@ -220,16 +346,26 @@ Written, not run. By repo:
 
 ## Added this pass, not in the original out-of-scope list
 
-- **hitorro-index's `LuceneSink`/engine wiring into `JVSLuceneIndexWriter`, and
-  hitorro-objretrieval's `SolrSink`/engine wiring into `JVS2SolrMapper`/`JVS2JVSRemoveMapper`.**
-  The ticket asked for these; they are deferred, not implemented, because doing them without any
-  way to compile-check the result — on top of `LuceneIndexerAction`/`LuceneProjectionContext`'s
-  real Lucene field-construction logic, which I read but did not have the confidence to rewrite
-  blind — was a worse risk than shipping the independent quick wins cleanly. This is the single
-  biggest remaining piece of the ticket.
+- **`SolrFieldTypes` (jsontypesystem) has no test-bypass equivalent to `LuceneFieldTypes.loadFrom`.**
+  Its `solrFieldTypeCache` field is a `SingletonCache<SolrFieldTypes>` from `hitorro-util`, which is
+  not checked out in this workspace and isn't resolvable as a jar — its exact `.get()` contract
+  (does it cache a null/missing result forever? does it retry?) could not be confirmed, so adding
+  an override hook for it risked either not working or changing production caching behavior
+  unverifiably. This is why `ProjectionIntegrationTest.IndexProjection`,
+  `IndexProjectionDifferentialTest`, `IndexProjectionJqwikTest`,
+  `JVS2SolrMapperCharacterizationTest`, and the new `JVS2SolrMapperPlanEngineDifferentialTest` all
+  still depend on a real `HT_BIN` install with `solr_fields.json` to actually execute rather than
+  skip. Fixing this needs either `hitorro-util`'s source/jar to inspect `SingletonCache`, or a real
+  HT_BIN-equipped environment to verify a change against.
 - **Full PLAN-engine differential proof and benchmarks for redact/validate/fingerprint(partial)/
   materialize/i18n/vectorize.** Registry plumbing only; no differential tests, following the
-  index-first scope already agreed for this pass.
+  index-first scope already agreed. Now provably safe to leave unported: these kinds cannot be
+  affected by the flag at all (see "Differences found," point 4), not merely unlikely to be.
 - **The fingerprint/validate/materialize/i18n/vectorize kinds' `ErrorPolicy` is registered but not
   wired into their Action classes** — they keep today's per-kind error handling (log-and-continue,
   `printStackTrace`, etc.) unchanged. Routing them through `ProjectionResult` is follow-up work.
+- **Lucene-side benchmark stage.** The `-Pbench` profile measures jsontypesystem's own kinds;
+  a `LuceneExecutionBuilderMapperBenchmark` (legacy vs PLAN field construction) and the study's
+  writer-stage/1-and-8-thread numbers are the natural next addition in hitorro-index now that the
+  engine is wired, but weren't added this pass (no toolchain to validate a new benchmark harness
+  compiles).

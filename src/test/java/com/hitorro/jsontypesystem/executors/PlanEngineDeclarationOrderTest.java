@@ -40,12 +40,18 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * HITORRO-4: under {@code -Dhitorro.projection.engine=PLAN},
  * {@link BaseProjectionFactoryMapper#apply} walks via {@code Type.visitDeclarationOrder} instead
- * of {@code Type.visit}. {@link FingerprintOrderingTest} already proved today's legacy walk is
- * declaration-order-independent (same digest regardless of declared order); this test proves the
- * PLAN walk is the opposite — declaration order now actually drives the digest, which is the one
- * documented engine difference for the fingerprint kind.
+ * of {@code Type.visit} -- but only for a kind whose mapper overrides
+ * {@link BaseProjectionFactoryMapper#supportsPlanEngine()} to {@code true}. A kind that hasn't
+ * opted in keeps the legacy walk even with the global flag set, so flipping the flag to validate
+ * one ported kind (today: "index") can't silently reorder every other kind's walk, including ones
+ * never checked for order-sensitivity -- see the "contained blast radius" tests below. {@link
+ * FingerprintOrderingTest} already proved today's legacy walk is declaration-order-independent
+ * (same digest regardless of declared order); {@link #planEngineDigestFollowsDeclarationOrderForOptedInKind()}
+ * proves the PLAN walk is the opposite for a kind that opts in, and
+ * {@link #planEngineLeavesNonOptedInKindUnaffected()} proves it stays order-independent for one
+ * that hasn't.
  */
-@DisplayName("PLAN engine: declaration-order walk")
+@DisplayName("PLAN engine: declaration-order walk, scoped per kind")
 class PlanEngineDeclarationOrderTest {
 
 	private static final String2JsonMapper jsonMapper = new String2JsonMapper();
@@ -56,9 +62,15 @@ class PlanEngineDeclarationOrderTest {
 		return t;
 	}
 
-	private static class FingerprintMapperForTest extends BaseProjectionFactoryMapper<FingerprintAction> {
-		FingerprintMapperForTest() {
+	/** Represents a kind that HAS been ported to and differentially proven under the PLAN engine. */
+	private static class OptedInFingerprintMapper extends BaseProjectionFactoryMapper<FingerprintAction> {
+		OptedInFingerprintMapper() {
 			predicate = (Predicate<BaseT>) GroupNameFilter.fingerprintFilter;
+		}
+
+		@Override
+		protected boolean supportsPlanEngine() {
+			return true;
 		}
 
 		@Override
@@ -67,8 +79,9 @@ class PlanEngineDeclarationOrderTest {
 		}
 	}
 
-	private static String digestOf(Type t, String payload) throws Exception {
-		ExecutionBuilder<FingerprintAction> plan = new FingerprintMapperForTest().apply(t);
+	private static String digestOf(BaseProjectionFactoryMapper<FingerprintAction> mapper, Type t, String payload)
+			throws Exception {
+		ExecutionBuilder<FingerprintAction> plan = mapper.apply(t);
 		plan.finalizeNode();
 		ProjectionContext pc = new ProjectionContext();
 		pc.source = JVS.read(payload);
@@ -90,8 +103,8 @@ class PlanEngineDeclarationOrderTest {
 	}
 
 	@Test
-	@DisplayName("With the flag set to PLAN, reordering declared fields changes the fingerprint digest")
-	void planEngineDigestFollowsDeclarationOrder() throws Exception {
+	@DisplayName("With the flag set to PLAN, a kind that opts in sees declaration order drive its output")
+	void planEngineDigestFollowsDeclarationOrderForOptedInKind() throws Exception {
 		String payload = "{\"alpha\":\"a\",\"bravo\":\"b\",\"charlie\":\"c\",\"delta\":\"d\"}";
 		Type forward = buildType("""
 				{"name": "plan_fp_forward", "fields": [
@@ -109,14 +122,58 @@ class PlanEngineDeclarationOrderTest {
 				]}""");
 
 		System.setProperty(ProjectionEngine.PROPERTY, ProjectionEngine.PLAN_VALUE);
-		String forwardDigest = digestOf(forward, payload);
-		String reversedDigest = digestOf(reversed, payload);
+		OptedInFingerprintMapper mapper = new OptedInFingerprintMapper();
+		String forwardDigest = digestOf(mapper, forward, payload);
+		String reversedDigest = digestOf(mapper, reversed, payload);
 
 		assertThat(forwardDigest).isNotEqualTo(reversedDigest);
 
 		// Same two Types, same payload, flag OFF: back to order-independent (matches
 		// FingerprintOrderingTest's legacy-path finding).
 		System.clearProperty(ProjectionEngine.PROPERTY);
-		assertThat(digestOf(forward, payload)).isEqualTo(digestOf(reversed, payload));
+		assertThat(digestOf(mapper, forward, payload)).isEqualTo(digestOf(mapper, reversed, payload));
+	}
+
+	@Test
+	@DisplayName("With the flag set to PLAN, a kind that has NOT opted in keeps the legacy order-independent walk")
+	void planEngineLeavesNonOptedInKindUnaffected() throws Exception {
+		String payload = "{\"alpha\":\"a\",\"bravo\":\"b\",\"charlie\":\"c\",\"delta\":\"d\"}";
+		Type forward = buildType("""
+				{"name": "plan_fp_forward_unported", "fields": [
+				  {"name": "alpha",   "type": "core_string", "groups": [{"name": "fingerprint"}]},
+				  {"name": "bravo",   "type": "core_string", "groups": [{"name": "fingerprint"}]},
+				  {"name": "charlie", "type": "core_string", "groups": [{"name": "fingerprint"}]},
+				  {"name": "delta",   "type": "core_string", "groups": [{"name": "fingerprint"}]}
+				]}""");
+		Type reversed = buildType("""
+				{"name": "plan_fp_reversed_unported", "fields": [
+				  {"name": "delta",   "type": "core_string", "groups": [{"name": "fingerprint"}]},
+				  {"name": "charlie", "type": "core_string", "groups": [{"name": "fingerprint"}]},
+				  {"name": "bravo",   "type": "core_string", "groups": [{"name": "fingerprint"}]},
+				  {"name": "alpha",   "type": "core_string", "groups": [{"name": "fingerprint"}]}
+				]}""");
+
+		// The real production mapper: it never overrides supportsPlanEngine(), so it must stay on
+		// the legacy walk even with the global flag set.
+		FingerprintExecutionBuilderMapper realMapper = new FingerprintExecutionBuilderMapper();
+
+		System.setProperty(ProjectionEngine.PROPERTY, ProjectionEngine.PLAN_VALUE);
+		assertThat(digestOf(realMapper, forward, payload)).isEqualTo(digestOf(realMapper, reversed, payload));
+	}
+
+	@Test
+	@DisplayName("No production mapper opts into the PLAN engine except the differentially-proven index kind")
+	void onlyIndexKindOptsInThisPass() {
+		// supportsPlanEngine() is protected, and this test class shares the executors package, so
+		// these calls reach the real override (or lack of one) on each production mapper directly.
+		assertThat(new EnrichExecutionBuilderMapper().supportsPlanEngine()).isFalse();
+		assertThat(new RemoveExecutionBuilderMapper().supportsPlanEngine()).isFalse();
+		assertThat(new RedactExecutionBuilderMapper().supportsPlanEngine()).isFalse();
+		assertThat(new ValidateExecutionBuilderMapper().supportsPlanEngine()).isFalse();
+		assertThat(new FingerprintExecutionBuilderMapper().supportsPlanEngine()).isFalse();
+		assertThat(new MaterializeExecutionBuilderMapper().supportsPlanEngine()).isFalse();
+		assertThat(new I18nExecutionBuilderMapper().supportsPlanEngine()).isFalse();
+		assertThat(new VectorizeExecutionBuilderMapper().supportsPlanEngine()).isFalse();
+		assertThat(new IndexExecutionBuilderMapper().supportsPlanEngine()).isTrue();
 	}
 }

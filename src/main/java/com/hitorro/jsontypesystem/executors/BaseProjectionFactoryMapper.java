@@ -46,13 +46,37 @@ public abstract class BaseProjectionFactoryMapper<ACTION extends ExecutorAction>
     public ExecutionBuilder apply(final Type type) {
         Propaccess path = new Propaccess("");
         ExecutionBuilder<ACTION> mtv = getFactory();
-        if (ProjectionEngine.isPlanEngine()) {
+        if (usePlanEngine()) {
             type.visitDeclarationOrder(mtv, predicate, path);
         } else {
             type.visit(mtv, predicate, path);
         }
         mtv.finalizeNode();
         return mtv;
+    }
+
+    /**
+     * Whether this kind has been ported to the PLAN engine (declaration-order walk, compiled
+     * action) and differentially proven equivalent to its legacy output. Defaults to {@code false}
+     * so that setting {@code -Dhitorro.projection.engine=PLAN} globally only changes behavior for
+     * kinds that explicitly opt in here, instead of silently reordering every
+     * {@code BaseProjectionFactoryMapper} subclass's walk — including ones (redact, fingerprint,
+     * and the real Lucene/Solr mappers in hitorro-index/hitorro-objretrieval) whose output has not
+     * been checked for order-sensitivity. See {@code PlanEngineDeclarationOrderTest} for the
+     * contained-blast-radius proof.
+     */
+    protected boolean supportsPlanEngine() {
+        return false;
+    }
+
+    /**
+     * {@code true} only when the global flag is PLAN <em>and</em> this specific kind opted in via
+     * {@link #supportsPlanEngine()}. Subclasses that have ported their factory to the PLAN engine
+     * should call this (not {@code ProjectionEngine.isPlanEngine()} directly) from
+     * {@link #getFactory()} so the two decisions can never disagree.
+     */
+    protected final boolean usePlanEngine() {
+        return supportsPlanEngine() && ProjectionEngine.isPlanEngine();
     }
 
     public void setCacheKey(String cacheKey) {
