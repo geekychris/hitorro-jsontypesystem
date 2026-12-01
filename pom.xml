@@ -4,7 +4,7 @@
 
     <groupId>com.hitorro</groupId>
     <artifactId>hitorro-jsontypesystem</artifactId>
-    <version>4.1.0</version>
+    <version>4.1.1</version>
     <packaging>jar</packaging>
 
     <name>hitorro-jsontypesystem</name>
@@ -431,8 +431,8 @@
         <dependency>
             <groupId>com.hitorro</groupId>
             <artifactId>hitorro-core</artifactId>
-            <!-- 4.1.0 adds Propaccess.Strategy.NEW (HITORRO-2); published to hitorro-maven. -->
-            <version>4.1.0</version>
+            <!-- 4.1.1: Propaccess.setStrategy (runtime path engine switch) and the NEW engine multi-valued fix (HITORRO-5). -->
+            <version>4.1.1</version>
         </dependency>
         <dependency>
             <groupId>com.hitorro</groupId>
