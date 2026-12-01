@@ -31,7 +31,6 @@ import com.hitorro.jsontypesystem.projections.DocumentStore;
 import com.hitorro.jsontypesystem.projections.EmbeddingProvider;
 import com.hitorro.jsontypesystem.projections.HashingEmbeddingProvider;
 import com.hitorro.jsontypesystem.projections.InMemoryDocumentStore;
-import com.hitorro.util.core.Env;
 import com.hitorro.util.json.String2JsonMapper;
 import com.hitorro.util.json.keys.propaccess.Propaccess;
 import org.junit.jupiter.api.BeforeAll;
@@ -40,7 +39,6 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
 import javax.crypto.spec.SecretKeySpec;
-import java.io.File;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.HexFormat;
@@ -76,16 +74,17 @@ class NewProjectionsTest {
 		}
 	}
 
-	/** Confirm demo_document is on disk and the type registry can see it. */
+	/**
+	 * Confirm the type registry can resolve demo_document from {@code $HT_BIN/config/types} (a
+	 * hitorro-all checkout, or the golden-config fixture that {@code HtBinFallback} installs when
+	 * HT_BIN has no types).
+	 *
+	 * <p>HITORRO-4: this used to also require {@code $HT_BIN/config/types/demo_document.json} to exist
+	 * as a file found through {@code Env.getBin()}, which duplicated the lookup JsonTypeSystem already
+	 * does. Asking JsonTypeSystem directly matches what the tests need.</p>
+	 */
 	private static boolean demoDocumentAvailable() {
-		try {
-			File binDir = Env.getBin();
-			if (binDir == null) return false;
-			File demo = new File(binDir, "config/types/demo_document.json");
-			return demo.isFile() && loadDemoDocument() != null;
-		} catch (Throwable t) {
-			return false;
-		}
+		return loadDemoDocument() != null;
 	}
 
 	/** Build a Type from an inline JSON blob (used to add projection-group annotations). */

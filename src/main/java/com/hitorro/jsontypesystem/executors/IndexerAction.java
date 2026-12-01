@@ -30,6 +30,7 @@ import com.hitorro.jsontypesystem.Group;
 import com.hitorro.jsontypesystem.SolrFieldType;
 import com.hitorro.jsontypesystem.SolrFieldTypes;
 import com.hitorro.util.core.Log;
+import com.hitorro.util.core.string.Fmt;
 import com.hitorro.util.json.keys.propaccess.Propaccess;
 import com.hitorro.util.json.keys.propaccess.PropaccessError;
 
@@ -44,7 +45,20 @@ public class IndexerAction implements ExecutorAction<ExecutionBuilder> {
         this.field = field;
         SolrFieldTypes sfts = SolrFieldTypes.solrFieldTypeCache.get();
         method = group.getMethod();
+        if (sfts == null) {
+            throw new IllegalStateException(Fmt.S(
+                    "Cannot build index plan for field '%s' (path %s): solr_fields.json did not load "
+                            + "(SolrFieldTypes.solrFieldTypeCache is empty). Fix the config instead of "
+                            + "silently indexing with a null field type.", field.getName(), path));
+        }
         sft = sfts.get(method);
+        if (sft == null) {
+            throw new IllegalStateException(Fmt.S(
+                    "Cannot build index plan for field '%s' (path %s): index method '%s' has no entry "
+                            + "in solr_fields.json. A plan built with a null field type would NPE on every "
+                            + "subsequent projection call instead of failing at build time.",
+                    field.getName(), path, method));
+        }
     }
 
 

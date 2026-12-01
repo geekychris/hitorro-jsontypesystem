@@ -29,7 +29,7 @@ import com.hitorro.util.core.iterator.mappers.BaseMapper;
 import java.util.function.Predicate;
 
 public class RemoveExecutionBuilderMapper extends BaseProjectionFactoryMapper<RemoveAction> {
-    public static BaseMapper<Type, ExecutionBuilder> me = new EnrichExecutionBuilderMapper();
+    public static BaseMapper<Type, ExecutionBuilder> me = new RemoveExecutionBuilderMapper();
 
     public RemoveExecutionBuilderMapper() {
         // predicates based upon group is kinda wrong for removing

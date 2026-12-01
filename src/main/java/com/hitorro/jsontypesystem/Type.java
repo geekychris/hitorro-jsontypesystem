@@ -22,10 +22,9 @@
 package com.hitorro.jsontypesystem;
 
 import tools.jackson.databind.JsonNode;
-import com.hitorro.jsontypesystem.executors.EnrichExecutionBuilderMapper;
+import com.hitorro.jsontypesystem.executors.BaseProjectionFactoryMapper;
 import com.hitorro.jsontypesystem.executors.ExecutionBuilder;
-import com.hitorro.jsontypesystem.executors.IndexExecutionBuilderMapper;
-import com.hitorro.jsontypesystem.executors.RemoveExecutionBuilderMapper;
+import com.hitorro.jsontypesystem.projections.plan.ProjectionKindRegistry;
 import com.hitorro.util.core.classes.JsonNode2JsonInitable;
 import com.hitorro.util.core.events.cache.HashCache;
 import com.hitorro.util.core.iterator.mappers.BaseMapper;
@@ -39,6 +38,7 @@ import com.hitorro.util.typesystem.TypeFieldDataType;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Predicate;
 
 
@@ -54,22 +54,56 @@ public class Type extends BaseT implements TypeBaseIntf {
     private static com.hitorro.util.json.keys.EnumProperty<com.hitorro.util.typesystem.TypeFieldDataType> primitiveTypeKey =
             new com.hitorro.util.json.keys.EnumProperty<>("primitivetype", "", null, TypeFieldDataType.fieldDataType);
 
-    static {
-        ExecutionBuilderCacheMapper.ebcm.add("index", IndexExecutionBuilderMapper.me);
-        ExecutionBuilderCacheMapper.ebcm.add("enrich", EnrichExecutionBuilderMapper.me);
-        ExecutionBuilderCacheMapper.ebcm.add("remove", RemoveExecutionBuilderMapper.me);
-    }
+    // HITORRO-4: projection kinds are not copied into ExecutionBuilderCacheMapper here any more.
+    // ExecutionBuilderCacheMapper.apply looks each kind up in ProjectionKindRegistry when it is first
+    // asked for, so a kind registered after this class has loaded (hitorro-index's "lucene" kind
+    // registers from LuceneExecutionBuilderMapper's static block) still reaches
+    // Type.projectionCache. A static block here would only see the kinds registered at that moment.
 
     private Type superType;
     private TypeFieldDataType primitiveType;
     private JsonNode node;
     private Map<String, Field> fields = new HashMap<>();
+    /** Fields in JSON declaration order — see {@link #visitDeclarationOrder}. */
+    private java.util.List<Field> declaredFieldOrder = new java.util.ArrayList<>();
     private boolean fetchLang;
 
     private IndexSeeker indexSeeker;
 
+    /**
+     * Identifies one shared plan cache: the caller's {@code name} plus the mapper's class and, for a
+     * {@link BaseProjectionFactoryMapper}, its predicate's class. Two callers that pass the same name
+     * with different mappers (say {@code JVSLuceneIndexWriter}'s {@code LuceneExecutionBuilderMapper}
+     * and the registry-driven "lucene" mapper) get separate caches instead of whichever one asked
+     * first silently serving plans built by the other.
+     */
+    private record ExecBuilderCacheKey(String name, Class<?> mapperClass, Class<?> predicateClass) {
+        static ExecBuilderCacheKey of(String name, BaseMapper<Type, ExecutionBuilder> mapper) {
+            Class<?> predicateClass = null;
+            if (mapper instanceof BaseProjectionFactoryMapper<?> pfm && pfm.getPredicate() != null) {
+                predicateClass = pfm.getPredicate().getClass();
+            }
+            return new ExecBuilderCacheKey(name, mapper.getClass(), predicateClass);
+        }
+    }
+
+    /**
+     * Plan caches shared across callers. Before HITORRO-4 {@link #getExecBuilderCache} built a new
+     * {@link HashCache} on every call, so a caller that creates its mapper per request (as
+     * {@code BaseProjectionMapper.setCache} in hitorro-objretrieval does) rebuilt its
+     * {@link ExecutionBuilder} plan every time.
+     *
+     * <p>The key is {@link ExecBuilderCacheKey}: name, mapper class and predicate class. Predicate
+     * <em>instances</em> are not part of the key, because callers like {@code BaseProjectionMapper}
+     * build a new predicate object for the same tag selection on every call; such callers must put
+     * the selection in {@code name} (it already does, e.g. {@code "JVS2SolrMapper:basic"}).</p>
+     */
+    private static final Map<ExecBuilderCacheKey, HashCache<Type, ExecutionBuilder>> sharedExecBuilderCaches =
+            new ConcurrentHashMap<>();
+
     public static HashCache<Type, ExecutionBuilder> getExecBuilderCache(String name, BaseMapper<Type, ExecutionBuilder> mapper) {
-        return new HashCache<Type, ExecutionBuilder>(1000000, true, null, name, mapper);
+        return sharedExecBuilderCaches.computeIfAbsent(ExecBuilderCacheKey.of(name, mapper),
+                k -> new HashCache<Type, ExecutionBuilder>(1000000, true, null, name, mapper));
     }
 
     public String toString() {
@@ -142,6 +176,37 @@ public class Type extends BaseT implements TypeBaseIntf {
         visitor.leaveType(this, path);
     }
 
+    /**
+     * Same traversal as {@link #visit}, but walks fields (and, via {@link Field#visitDeclarationOrder},
+     * each field's groups) in the order they were declared in the type's JSON, via
+     * {@link #declaredFieldOrder}, instead of {@code fields.values()}'s {@code HashMap} order.
+     *
+     * <p>HITORRO-4: gated behind {@code -Dhitorro.projection.engine=PLAN}
+     * ({@link com.hitorro.jsontypesystem.projections.plan.ProjectionEngine#isPlanEngine()}) rather
+     * than replacing {@link #visit} outright, because declaration order is a different order than
+     * today's {@code HashMap} order — switching unconditionally would silently change the output of
+     * order-sensitive projections (fingerprint's digest; see {@code FingerprintOrderingTest}).</p>
+     */
+    public void visitDeclarationOrder(TypeVisitor visitor, Predicate<BaseT> filter, Propaccess path) {
+        visitor.enterType(this, path);
+        for (Field f : declaredFieldOrder) {
+            path.append(f.getName());
+            if (visitor.enterField(f, path)) {
+                f.visitDeclarationOrder(visitor, filter, path);
+            }
+            visitor.leaveField(f, path);
+            path.pop();
+        }
+        visitor.leaveType(this, path);
+    }
+
+    /** Returns {@link #declaredFieldOrder} — fields in the order declared in this type's JSON
+     *  (inherited fields from a supertype appear first, in the supertype's own declared order,
+     *  matching {@link com.hitorro.util.core.map.MapUtil#mergeMaps}'s override semantics). */
+    public java.util.List<Field> getDeclaredFieldOrder() {
+        return declaredFieldOrder;
+    }
+
     @Override
     public boolean init(final JsonNode node) {
         boolean flag = super.init(node);
@@ -152,6 +217,7 @@ public class Type extends BaseT implements TypeBaseIntf {
         if (superType != null) {
             fields = MapUtil.mergeMaps(superType.fields, fields);
         }
+        declaredFieldOrder = computeDeclaredFieldOrder(node);
 
         primitiveType = primitiveTypeKey.apply(node);
         if (primitiveType == null && superType != null) {
@@ -216,6 +282,44 @@ public class Type extends BaseT implements TypeBaseIntf {
         return f;
     }
 
+    /**
+     * Builds {@link #declaredFieldOrder}: supertype fields first (in the supertype's own declared
+     * order), then this type's own {@code "fields"} JSON array in array order, skipping duplicates.
+     * Anything in {@link #fields} that neither step reaches (shouldn't normally happen) is appended
+     * last in {@code HashMap} order, so nothing is silently dropped from the walk.
+     */
+    private java.util.List<Field> computeDeclaredFieldOrder(final JsonNode initNode) {
+        java.util.List<Field> order = new java.util.ArrayList<>();
+        java.util.Set<Field> seen = new java.util.HashSet<>();
+        if (superType != null) {
+            for (Field f : superType.getDeclaredFieldOrder()) {
+                Field resolved = fields.get(f.getName().toLowerCase());
+                if (resolved != null && seen.add(resolved)) {
+                    order.add(resolved);
+                }
+            }
+        }
+        JsonNode fieldsNode = initNode.get("fields");
+        if (fieldsNode != null && fieldsNode.isArray()) {
+            for (JsonNode fieldNode : fieldsNode) {
+                JsonNode nameNode = fieldNode.get("name");
+                if (nameNode == null) {
+                    continue;
+                }
+                Field resolved = fields.get(nameNode.asString().toLowerCase());
+                if (resolved != null && seen.add(resolved)) {
+                    order.add(resolved);
+                }
+            }
+        }
+        for (Field f : fields.values()) {
+            if (seen.add(f)) {
+                order.add(f);
+            }
+        }
+        return order;
+    }
+
     public PAContext getPaContext() {
         //XXX replace with one that uses this type
         return new PAContextTyped(this);
@@ -225,7 +329,8 @@ public class Type extends BaseT implements TypeBaseIntf {
 
 class ExecutionBuilderCacheMapper extends BaseMapper<String, HashCache<Type, ExecutionBuilder>> {
     public static ExecutionBuilderCacheMapper ebcm = new ExecutionBuilderCacheMapper();
-    private Map<String, BaseMapper<Type, ExecutionBuilder>> factories = new HashMap<>();
+    /** Mappers added explicitly with {@link #add}; they take precedence over the registry. */
+    private final Map<String, BaseMapper<Type, ExecutionBuilder>> factories = new ConcurrentHashMap<>();
 
     public void add(String key, BaseMapper<Type, ExecutionBuilder> mapper) {
         factories.put(key, mapper);
@@ -234,15 +339,16 @@ class ExecutionBuilderCacheMapper extends BaseMapper<String, HashCache<Type, Exe
     @Override
     public HashCache<Type, ExecutionBuilder> apply(final String s) {
         BaseMapper<Type, ExecutionBuilder> mapper = factories.get(s);
+        if (mapper == null && ProjectionKindRegistry.isRegistered(s)) {
+            // Looked up when first asked for, not copied at class-load time, so a kind registered
+            // later (e.g. by a downstream module's static block) is still found. projectionCache
+            // does not cache a null result, so asking before the kind registers is harmless.
+            mapper = ProjectionKindRegistry.mapperFor(s);
+        }
         if (mapper == null) {
             return null;
         }
 
-        return getCache(s, mapper);
-    }
-
-    private HashCache<Type, ExecutionBuilder> getCache(final String s, final BaseMapper<Type, ExecutionBuilder> mapper) {
         return Type.getExecBuilderCache(s, mapper);
     }
 }
-

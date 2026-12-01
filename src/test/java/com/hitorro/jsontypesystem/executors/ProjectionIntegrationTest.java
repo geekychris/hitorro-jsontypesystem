@@ -28,14 +28,15 @@ import com.hitorro.jsontypesystem.Group;
 import com.hitorro.jsontypesystem.JVS;
 import com.hitorro.jsontypesystem.Type;
 import com.hitorro.jsontypesystem.grouppredicates.GroupNameFilter;
+import com.hitorro.jsontypesystem.testsupport.HtTestConfig;
 import com.hitorro.util.json.String2JsonMapper;
 import com.hitorro.util.json.keys.propaccess.Propaccess;
 import com.hitorro.util.testframework.TestPlus;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Disabled;
 
 import java.util.function.Predicate;
 
@@ -46,10 +47,14 @@ import static org.assertj.core.api.Assertions.*;
  * Builds real Type objects from JSON configs, constructs ExecutionBuilders,
  * and projects JVS documents through them.
  *
- * Requires the type system and solr field config to be accessible via Env.
+ * <p>HITORRO-4: this class used to be entirely {@code @Disabled}. The types it builds refer to
+ * core types ({@code core_string}, {@code core_long}, ...) that load from
+ * {@code $HT_BIN/config/types}, and the index projection also needs
+ * {@code $HT_BIN/config/jsonconfigs/solr_fields.json}. Each nested class now skips through
+ * {@link HtTestConfig} when those are missing; in a standalone checkout the
+ * {@code HtBinFallback} listener supplies them from the golden-config test fixture.</p>
  */
 @DisplayName("Projection Integration Tests")
-@Disabled("Requires full runtime config (types + jsonconfigs). Run manually with -DHT_BIN=<hitorro-root>")
 class ProjectionIntegrationTest implements TestPlus {
 
 	private static final String2JsonMapper jsonMapper = new String2JsonMapper();
@@ -81,6 +86,11 @@ class ProjectionIntegrationTest implements TestPlus {
 	@Nested
 	@DisplayName("Index projection")
 	class IndexProjection {
+
+		@BeforeEach
+		void requireIndexConfig() {
+			HtTestConfig.assumeIndexConfig();
+		}
 
 		@Test
 		@DisplayName("Should project core_id fields to index document")
@@ -244,6 +254,11 @@ class ProjectionIntegrationTest implements TestPlus {
 	@DisplayName("Enrich projection")
 	class EnrichProjection {
 
+		@BeforeEach
+		void requireCoreTypes() {
+			HtTestConfig.assumeCoreTypes();
+		}
+
 		@Test
 		@DisplayName("Should build enrich projection for type with enrich groups")
 		void shouldBuildEnrichProjection() throws Exception {
@@ -298,6 +313,12 @@ class ProjectionIntegrationTest implements TestPlus {
 	@Nested
 	@DisplayName("Projection with no matching groups")
 	class EmptyProjection {
+
+		// Builds an index plan, so it needs solr_fields.json as well as the core types.
+		@BeforeEach
+		void requireIndexConfig() {
+			HtTestConfig.assumeIndexConfig();
+		}
 
 		@Test
 		@DisplayName("Should produce empty plan when no groups match filter")
