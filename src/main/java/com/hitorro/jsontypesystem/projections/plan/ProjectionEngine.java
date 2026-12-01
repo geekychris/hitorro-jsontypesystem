@@ -40,6 +40,7 @@ public final class ProjectionEngine {
     private ProjectionEngine() {
     }
 
+    /** Read on every call, so setting or clearing the property while the JVM runs takes effect on the next projection. */
     public static boolean isPlanEngine() {
         return PLAN_VALUE.equalsIgnoreCase(System.getProperty(PROPERTY));
     }

@@ -24,6 +24,7 @@ package com.hitorro.jsontypesystem;
 import tools.jackson.databind.JsonNode;
 import com.hitorro.jsontypesystem.executors.BaseProjectionFactoryMapper;
 import com.hitorro.jsontypesystem.executors.ExecutionBuilder;
+import com.hitorro.jsontypesystem.projections.plan.ProjectionEngine;
 import com.hitorro.jsontypesystem.projections.plan.ProjectionKindRegistry;
 import com.hitorro.util.core.classes.JsonNode2JsonInitable;
 import com.hitorro.util.core.events.cache.HashCache;
@@ -103,7 +104,63 @@ public class Type extends BaseT implements TypeBaseIntf {
 
     public static HashCache<Type, ExecutionBuilder> getExecBuilderCache(String name, BaseMapper<Type, ExecutionBuilder> mapper) {
         return sharedExecBuilderCaches.computeIfAbsent(ExecBuilderCacheKey.of(name, mapper),
-                k -> new HashCache<Type, ExecutionBuilder>(1000000, true, null, name, mapper));
+                k -> new EngineAwareExecBuilderCache(name, mapper));
+    }
+
+    /**
+     * A plan cache that keeps the plans built under each projection engine apart. A mapper picks
+     * the engine when it builds a plan ({@code BaseProjectionFactoryMapper.usePlanEngine()}), so a
+     * single cache would go on serving plans built under whichever engine was active first, and
+     * changing {@code hitorro.projection.engine} while the JVM runs would have no effect on types
+     * already projected. Callers hold on to the returned cache (e.g. {@code JVSLuceneIndexWriter}
+     * keeps it in a static field), so the choice has to be made on every {@link #get}, not when the
+     * cache is handed out.
+     *
+     * <p>The legacy plans live in this cache itself, exactly as before; the PLAN plans in a second
+     * cache created the first time PLAN is asked for. A switch made while a plan is being built
+     * can file that one plan under the other engine; switch between projections, not during one.</p>
+     */
+    static final class EngineAwareExecBuilderCache extends HashCache<Type, ExecutionBuilder> {
+        private final String name;
+        private final BaseMapper<Type, ExecutionBuilder> mapper;
+        private volatile HashCache<Type, ExecutionBuilder> planPlans;
+
+        EngineAwareExecBuilderCache(String name, BaseMapper<Type, ExecutionBuilder> mapper) {
+            super(1000000, true, null, name, mapper);
+            this.name = name;
+            this.mapper = mapper;
+        }
+
+        @Override
+        public ExecutionBuilder get(Type type) {
+            if (ProjectionEngine.isPlanEngine()) {
+                return planPlans().get(type);
+            }
+            return super.get(type);
+        }
+
+        private HashCache<Type, ExecutionBuilder> planPlans() {
+            HashCache<Type, ExecutionBuilder> p = planPlans;
+            if (p == null) {
+                synchronized (this) {
+                    p = planPlans;
+                    if (p == null) {
+                        p = new HashCache<>(1000000, true, null, name, mapper);
+                        planPlans = p;
+                    }
+                }
+            }
+            return p;
+        }
+
+        @Override
+        public void flushCacheBit() {
+            super.flushCacheBit();
+            HashCache<Type, ExecutionBuilder> p = planPlans;
+            if (p != null) {
+                p.flushCacheBit();
+            }
+        }
     }
 
     public String toString() {
