@@ -196,10 +196,15 @@ With the fixture turned off, the new tests skip; none error.
 
 ## Caveats
 
-- **The plan cache does not know about the flag.** A plan is built the first time a cache is asked
-  for a given `Type` object, using the flag's value at that moment, and is reused afterwards. The
-  flag is meant to be set once at JVM start-up. Tests that compare engines build a separate `Type`
-  for each.
+- **The flag can change while the JVM runs.** `ProjectionEngine.isPlanEngine()` reads the system
+  property on every call, and the caches `Type.getExecBuilderCache` hands out keep the plans built
+  under each engine apart (`Type.EngineAwareExecBuilderCache`), choosing on every `get`. So
+  `System.setProperty("hitorro.projection.engine", "PLAN")` (or clearing it) switches the next
+  projection, including for callers that hold on to their cache such as `JVSLuceneIndexWriter`.
+  (Before 4.1.1 a cache served the plan built under whichever engine was active the first time it
+  saw a type.) Switch between projections, not during one: a plan being built while the flag
+  changes can be filed under the other engine. Mappers called directly (`mapper.apply(type)`, as
+  the differential tests do) are not cached and always follow the flag.
 - **`JVSLuceneIndexWriter` keeps its own "lucene" cache** built from `LuceneExecutionBuilderMapper.me`
   rather than going through the registry; with the cache now keyed by mapper class, that cache and
   the registry's "lucene" cache are separate, and both build equivalent plans.
