@@ -35,6 +35,7 @@ import com.hitorro.util.typesystem.FieldBaseIntf;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.function.Predicate;
 
@@ -51,6 +52,8 @@ public class Field extends BaseT implements FieldBaseIntf {
 
     private DynamicFieldMapper dynamicFieldMapper = null;
     private boolean i18n = false;
+    /** Groups in JSON declaration order — see {@link #visitDeclarationOrder}. */
+    private List<Group> declaredGroupOrder = new ArrayList<>();
 
     public void visit(TypeVisitor visitor, Predicate<BaseT> filter, Propaccess path) {
         type.visit(visitor, filter, path);
@@ -61,6 +64,23 @@ public class Field extends BaseT implements FieldBaseIntf {
                     g.visit(visitor, filter, path);
                     visitor.leaveGroup(this, g, path);
                 }
+            }
+        }
+    }
+
+    /**
+     * Same traversal as {@link #visit}, but walks groups in {@link #declaredGroupOrder} (the flat,
+     * already-array-ordered list {@code groupsKey.apply(node)} returns, before it gets bucketed by
+     * name into {@link #groups}) instead of {@code groups.values()}'s {@code HashMap}-of-name-buckets
+     * order. See {@link Type#visitDeclarationOrder}.
+     */
+    public void visitDeclarationOrder(TypeVisitor visitor, Predicate<BaseT> filter, Propaccess path) {
+        type.visitDeclarationOrder(visitor, filter, path);
+        for (Group g : declaredGroupOrder) {
+            if (filter.test(g)) {
+                visitor.enterGroup(this, g, path);
+                g.visit(visitor, filter, path);
+                visitor.leaveGroup(this, g, path);
             }
         }
     }
@@ -90,6 +110,7 @@ public class Field extends BaseT implements FieldBaseIntf {
         }
         this.i18n = i18nKey.apply(node);
         Collection<Group> g = groupsKey.apply(node);
+        declaredGroupOrder = new ArrayList<>(g);
         MapUtil.addToMapArray(groups, g, Group::getName);
         return true;
     }

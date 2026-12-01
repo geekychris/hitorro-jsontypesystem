@@ -65,6 +65,8 @@ public class Type extends BaseT implements TypeBaseIntf {
     private TypeFieldDataType primitiveType;
     private JsonNode node;
     private Map<String, Field> fields = new HashMap<>();
+    /** Fields in JSON declaration order — see {@link #visitDeclarationOrder}. */
+    private java.util.List<Field> declaredFieldOrder = new java.util.ArrayList<>();
     private boolean fetchLang;
 
     private IndexSeeker indexSeeker;
@@ -158,6 +160,37 @@ public class Type extends BaseT implements TypeBaseIntf {
         visitor.leaveType(this, path);
     }
 
+    /**
+     * Same traversal as {@link #visit}, but walks fields (and, via {@link Field#visitDeclarationOrder},
+     * each field's groups) in the order they were declared in the type's JSON, via
+     * {@link #declaredFieldOrder}, instead of {@code fields.values()}'s {@code HashMap} order.
+     *
+     * <p>HITORRO-4: gated behind {@code -Dhitorro.projection.engine=PLAN}
+     * ({@link com.hitorro.jsontypesystem.projections.plan.ProjectionEngine#isPlanEngine()}) rather
+     * than replacing {@link #visit} outright, because declaration order is a different order than
+     * today's {@code HashMap} order — switching unconditionally would silently change the output of
+     * order-sensitive projections (fingerprint's digest; see {@code FingerprintOrderingTest}).</p>
+     */
+    public void visitDeclarationOrder(TypeVisitor visitor, Predicate<BaseT> filter, Propaccess path) {
+        visitor.enterType(this, path);
+        for (Field f : declaredFieldOrder) {
+            path.append(f.getName());
+            if (visitor.enterField(f, path)) {
+                f.visitDeclarationOrder(visitor, filter, path);
+            }
+            visitor.leaveField(f, path);
+            path.pop();
+        }
+        visitor.leaveType(this, path);
+    }
+
+    /** Returns {@link #declaredFieldOrder} — fields in the order declared in this type's JSON
+     *  (inherited fields from a supertype appear first, in the supertype's own declared order,
+     *  matching {@link com.hitorro.util.core.map.MapUtil#mergeMaps}'s override semantics). */
+    public java.util.List<Field> getDeclaredFieldOrder() {
+        return declaredFieldOrder;
+    }
+
     @Override
     public boolean init(final JsonNode node) {
         boolean flag = super.init(node);
@@ -168,6 +201,7 @@ public class Type extends BaseT implements TypeBaseIntf {
         if (superType != null) {
             fields = MapUtil.mergeMaps(superType.fields, fields);
         }
+        declaredFieldOrder = computeDeclaredFieldOrder(node);
 
         primitiveType = primitiveTypeKey.apply(node);
         if (primitiveType == null && superType != null) {
@@ -230,6 +264,44 @@ public class Type extends BaseT implements TypeBaseIntf {
             return f.getType().getField(access, depth + 1, maxDepth);
         }
         return f;
+    }
+
+    /**
+     * Builds {@link #declaredFieldOrder}: supertype fields first (in the supertype's own declared
+     * order), then this type's own {@code "fields"} JSON array in array order, skipping duplicates.
+     * Anything in {@link #fields} that neither step reaches (shouldn't normally happen) is appended
+     * last in {@code HashMap} order, so nothing is silently dropped from the walk.
+     */
+    private java.util.List<Field> computeDeclaredFieldOrder(final JsonNode initNode) {
+        java.util.List<Field> order = new java.util.ArrayList<>();
+        java.util.Set<Field> seen = new java.util.HashSet<>();
+        if (superType != null) {
+            for (Field f : superType.getDeclaredFieldOrder()) {
+                Field resolved = fields.get(f.getName().toLowerCase());
+                if (resolved != null && seen.add(resolved)) {
+                    order.add(resolved);
+                }
+            }
+        }
+        JsonNode fieldsNode = initNode.get("fields");
+        if (fieldsNode != null && fieldsNode.isArray()) {
+            for (JsonNode fieldNode : fieldsNode) {
+                JsonNode nameNode = fieldNode.get("name");
+                if (nameNode == null) {
+                    continue;
+                }
+                Field resolved = fields.get(nameNode.asString().toLowerCase());
+                if (resolved != null && seen.add(resolved)) {
+                    order.add(resolved);
+                }
+            }
+        }
+        for (Field f : fields.values()) {
+            if (seen.add(f)) {
+                order.add(f);
+            }
+        }
+        return order;
     }
 
     public PAContext getPaContext() {

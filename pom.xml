@@ -533,6 +533,17 @@
             <version>3.27.7</version>
             <scope>test</scope>
         </dependency>
+        <!-- HITORRO-4: property-based differential testing (old vs PLAN engine) over a generated
+             corpus, on top of the fixed demo-document cases. Runs as a JUnit Platform test engine
+             alongside junit-jupiter, so no surefire config change is needed. Version/coordinate
+             picked from memory -- not verified against Maven Central in this environment (no
+             network/toolchain here); confirm on first real build. -->
+        <dependency>
+            <groupId>net.jqwik</groupId>
+            <artifactId>jqwik</artifactId>
+            <version>1.9.1</version>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
 
     <build>
@@ -629,6 +640,28 @@
             </plugin>
         </plugins>
     </build>
+
+    <profiles>
+        <!-- HITORRO-4: `mvn test -Pbench` runs only ProjectionBenchmark (excluded from the default
+             *Test.java/*Tests.java surefire includes above, since it's named *Benchmark.java and
+             prints timing numbers rather than asserting on them). -->
+        <profile>
+            <id>bench</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-surefire-plugin</artifactId>
+                        <configuration>
+                            <includes>
+                                <include>**/*Benchmark.java</include>
+                            </includes>
+                        </configuration>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+    </profiles>
 
     <distributionManagement>
         <repository>

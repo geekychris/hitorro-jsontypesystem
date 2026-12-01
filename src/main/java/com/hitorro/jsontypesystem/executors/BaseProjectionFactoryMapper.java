@@ -23,6 +23,7 @@ package com.hitorro.jsontypesystem.executors;
 
 import com.hitorro.jsontypesystem.BaseT;
 import com.hitorro.jsontypesystem.Type;
+import com.hitorro.jsontypesystem.projections.plan.ProjectionEngine;
 import com.hitorro.util.core.iterator.mappers.BaseMapper;
 import com.hitorro.util.json.keys.propaccess.Propaccess;
 
@@ -30,14 +31,36 @@ import java.util.function.Predicate;
 
 public abstract class BaseProjectionFactoryMapper<ACTION extends ExecutorAction> extends BaseMapper<Type, ExecutionBuilder> {
     protected Predicate<BaseT> predicate;
+    /**
+     * Logical cache-name override for callers that build a fresh mapper instance per request but
+     * want it to share {@link Type#getExecBuilderCache}'s cache with other instances representing
+     * the same (kind, tag-selection) — e.g. {@code BaseProjectionMapper.setCache} in
+     * hitorro-objretrieval, which already computes a tag-qualified name for
+     * {@code Type.getExecBuilderCache} and can pass the same string here. Defaults to
+     * {@code getClass().getName()}, which is already stable for the module's long-lived
+     * {@code *ExecutionBuilderMapper.me} singletons.
+     */
+    private String cacheKey;
 
     @Override
     public ExecutionBuilder apply(final Type type) {
         Propaccess path = new Propaccess("");
         ExecutionBuilder<ACTION> mtv = getFactory();
-        type.visit(mtv, predicate, path);
+        if (ProjectionEngine.isPlanEngine()) {
+            type.visitDeclarationOrder(mtv, predicate, path);
+        } else {
+            type.visit(mtv, predicate, path);
+        }
         mtv.finalizeNode();
         return mtv;
+    }
+
+    public void setCacheKey(String cacheKey) {
+        this.cacheKey = cacheKey;
+    }
+
+    public String getCacheKey() {
+        return cacheKey != null ? cacheKey : getClass().getName();
     }
 
     public Predicate<BaseT> getPredicate() {
