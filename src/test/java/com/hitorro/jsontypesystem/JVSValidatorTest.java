@@ -29,6 +29,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import com.hitorro.util.basefile.tools.EnvBaseFiles;
+import com.hitorro.jsontypesystem.testsupport.HtTestConfig;
 
 import java.io.File;
 import java.nio.file.Files;
@@ -285,6 +286,10 @@ class JVSValidatorTest {
 			// and set HT_BIN to point above it BEFORE any getType call.
 			File typesDir = null;
 			for (File candidate : new File[]{
+					// HT_BIN as the run already set it (surefire's, or HtBinFallback's fixture
+					// copy): if JsonTypeSystem was class-loaded by an earlier test, this is the
+					// directory its cache reads, so the type file must go here.
+					new File(HtTestConfig.configuredBin(), "config/types"),
 					new File("config/types"),                                 // CWD is monorepo root
 					new File("../config/types"),                              // CWD is a submodule
 					new File(System.getProperty("user.dir"), "config/types")
@@ -301,7 +306,10 @@ class JVSValidatorTest {
 			// Belt-and-braces: set HT_BIN so a caller running this class in isolation (no
 			// pom-level HT_BIN) still hits the right dir, as long as JsonTypeSystem hasn't
 			// already been class-loaded with a bad config path.
-			System.setProperty("HT_BIN", typesDir.getParentFile().getParentFile().getAbsolutePath());
+			String bin = typesDir.getParentFile().getParentFile().getAbsolutePath();
+			if (!new File(bin).equals(HtTestConfig.configuredBin().getAbsoluteFile())) {
+				System.setProperty("HT_BIN", bin);
+			}
 
 			// Verify JsonTypeSystem can actually resolve — if not, the static cache was
 			// pinned to a bad config dir earlier in this JVM. Skip rather than fail so
