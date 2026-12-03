@@ -1,0 +1,15 @@
+{
+  "$schema" : "https://json-schema.org/draft/2020-12/schema",
+  "$id" : "core_port.schema.json",
+  "title" : "port",
+  "x-hitorro-name" : "port",
+  "type" : "object",
+  "properties" : {
+    "name" : {
+      "$ref" : "core_string.schema.json"
+    },
+    "port" : {
+      "$ref" : "core_long.schema.json"
+    }
+  }
+}

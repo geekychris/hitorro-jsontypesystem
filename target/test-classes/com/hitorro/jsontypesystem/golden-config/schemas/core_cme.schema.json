@@ -1,0 +1,54 @@
+{
+  "$schema" : "https://json-schema.org/draft/2020-12/schema",
+  "$id" : "core_cme.schema.json",
+  "title" : "core_cme",
+  "x-hitorro-name" : "core_cme",
+  "type" : "object",
+  "properties" : {
+    "server_id" : {
+      "$ref" : "core_string.schema.json"
+    },
+    "node_id" : {
+      "$ref" : "core_string.schema.json"
+    },
+    "server_type" : {
+      "$ref" : "core_string.schema.json"
+    },
+    "global_id" : {
+      "$ref" : "core_string.schema.json"
+    },
+    "software_version" : {
+      "$ref" : "core_string.schema.json"
+    },
+    "database_id" : {
+      "$ref" : "core_string.schema.json"
+    },
+    "node_comment" : {
+      "$ref" : "core_string.schema.json"
+    },
+    "started" : {
+      "$ref" : "core_long.schema.json"
+    },
+    "last_touched" : {
+      "$ref" : "core_long.schema.json"
+    },
+    "ip_address" : {
+      "$ref" : "core_string.schema.json"
+    },
+    "realm_id" : {
+      "$ref" : "core_string.schema.json"
+    },
+    "cluster_server" : {
+      "$ref" : "core_boolean.schema.json"
+    },
+    "cluster_client" : {
+      "$ref" : "core_boolean.schema.json"
+    },
+    "ports" : {
+      "type" : "array",
+      "items" : {
+        "$ref" : "core_capability.schema.json"
+      }
+    }
+  }
+}

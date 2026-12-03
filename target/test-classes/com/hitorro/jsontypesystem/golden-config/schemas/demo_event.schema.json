@@ -1,0 +1,50 @@
+{
+  "$schema" : "https://json-schema.org/draft/2020-12/schema",
+  "$id" : "core_event.schema.json",
+  "title" : "event",
+  "x-hitorro-name" : "event",
+  "x-hitorro-super" : "sysobject",
+  "allOf" : [ {
+    "$ref" : "core_sysobject.schema.json"
+  }, {
+    "type" : "object",
+    "properties" : {
+      "start_date" : {
+        "$ref" : "core_date.schema.json"
+      },
+      "end_date" : {
+        "$ref" : "core_date.schema.json"
+      },
+      "location" : {
+        "$ref" : "core_string.schema.json"
+      },
+      "location_details" : {
+        "$ref" : "core_mls.schema.json"
+      },
+      "organizer" : {
+        "$ref" : "core_string.schema.json"
+      },
+      "attendees" : {
+        "type" : "array",
+        "items" : {
+          "$ref" : "core_string.schema.json"
+        }
+      },
+      "event_type" : {
+        "$ref" : "core_string.schema.json"
+      },
+      "capacity" : {
+        "$ref" : "core_long.schema.json"
+      },
+      "registration_url" : {
+        "$ref" : "core_url.schema.json"
+      },
+      "virtual_link" : {
+        "$ref" : "core_url.schema.json"
+      },
+      "agenda" : {
+        "$ref" : "core_mls.schema.json"
+      }
+    }
+  } ]
+}
