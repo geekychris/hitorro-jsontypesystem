@@ -1,0 +1,8 @@
+{
+  "$schema" : "https://json-schema.org/draft/2020-12/schema",
+  "$id" : "core_long.schema.json",
+  "title" : "long",
+  "x-hitorro-name" : "long",
+  "type" : "integer",
+  "x-hitorro-primitivetype" : "long"
+}

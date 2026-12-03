@@ -76,6 +76,41 @@ public final class HtTestConfig {
 		}
 	}
 
+	/** {@code config/generators} under {@code HT_BIN}, else the legacy sibling-checkout locations. */
+	public static File generatorsDir() {
+		return configDir("generators", "config/generators");
+	}
+
+	/** {@code config/schemas} under {@code HT_BIN}, else the legacy sibling-checkout locations. */
+	public static File schemasDir() {
+		return configDir("schemas", "config/schemas");
+	}
+
+	/** {@code config/types} under {@code HT_BIN}, else the legacy sibling-checkout locations. */
+	public static File nativeTypesDir() {
+		return configDir("types", "config/types");
+	}
+
+	/**
+	 * Resolves {@code $HT_BIN/config/<name>} first, then the relative paths older checkouts used.
+	 * Skips the calling test (assumption failure) when none of them exists.
+	 */
+	private static File configDir(String name, String legacy) {
+		File[] candidates = {
+				new File(configuredBin(), "config/" + name),
+				new File(legacy),
+				new File("hitorro-util/" + legacy),
+				new File("../" + legacy),
+				new File("../hitorro-util/" + legacy)
+		};
+		for (File c : candidates) {
+			if (c.isDirectory()) return c;
+		}
+		assumeTrue(false, "Skipped: no config/" + name + " directory under " + configuredBin()
+				+ " (HtBinFallback supplies one unless -Dhitorro.test.noFixture=true).");
+		return candidates[0];
+	}
+
 	/** Skips the calling test unless the core types load. */
 	public static void assumeCoreTypes() {
 		assumeTrue(coreTypesAvailable(), HtTestConfig::missingCoreTypesReason);

@@ -21,6 +21,7 @@
  */
 package com.hitorro.jsontypesystem.schema;
 
+import com.hitorro.jsontypesystem.testsupport.HtTestConfig;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
 import org.junit.jupiter.api.DisplayName;
@@ -39,13 +40,7 @@ class SchemaFileLoaderTest {
 	private final SchemaFileLoader loader = new SchemaFileLoader();
 
 	private File schemasDir() {
-		File dir = new File("config/schemas");
-		if (!dir.exists()) {
-			dir = new File("hitorro-util/config/schemas");
-			if (!dir.exists()) dir = new File("../config/schemas");
-			if (!dir.exists()) dir = new File("../hitorro-util/config/schemas");
-		}
-		return dir;
+		return HtTestConfig.schemasDir();
 	}
 
 	// ------------------------------------------------------------------

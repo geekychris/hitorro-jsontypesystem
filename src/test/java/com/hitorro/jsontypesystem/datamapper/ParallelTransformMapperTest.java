@@ -21,6 +21,7 @@
  */
 package com.hitorro.jsontypesystem.datamapper;
 
+import com.hitorro.jsontypesystem.testsupport.HtTestConfig;
 import com.hitorro.jsontypesystem.JVS;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
@@ -41,10 +42,7 @@ class ParallelTransformMapperTest {
 
 	@BeforeAll
 	static void setup() {
-		File genDir = new File("config/generators");
-		if (!genDir.exists()) genDir = new File("hitorro-util/config/generators");
-		if (!genDir.exists()) genDir = new File("../config/generators");
-		if (!genDir.exists()) genDir = new File("../hitorro-util/config/generators");
+		File genDir = HtTestConfig.generatorsDir();
 		generators = new DataGenerators(genDir);
 	}
 

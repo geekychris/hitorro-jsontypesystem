@@ -21,6 +21,7 @@
  */
 package com.hitorro.jsontypesystem.schema;
 
+import com.hitorro.jsontypesystem.testsupport.HtTestConfig;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
 import com.hitorro.util.json.String2JsonMapper;
@@ -50,24 +51,11 @@ class TypeConfigIntegrityTest {
 	private final String2JsonMapper jsonMapper = new String2JsonMapper();
 
 	private File nativeTypesDir() {
-		// hitorro-util/config/types/ has the core types
-		File dir = new File("config/types");
-		if (!dir.exists()) {
-			dir = new File("hitorro-util/config/types");
-			if (!dir.exists()) dir = new File("../config/types");
-			if (!dir.exists()) dir = new File("../hitorro-util/config/types");
-		}
-		return dir;
+		return HtTestConfig.nativeTypesDir();
 	}
 
 	private File schemasDir() {
-		File dir = new File("config/schemas");
-		if (!dir.exists()) {
-			dir = new File("hitorro-util/config/schemas");
-			if (!dir.exists()) dir = new File("../config/schemas");
-			if (!dir.exists()) dir = new File("../hitorro-util/config/schemas");
-		}
-		return dir;
+		return HtTestConfig.schemasDir();
 	}
 
 	private JsonNode loadNative(String configName) throws IOException {

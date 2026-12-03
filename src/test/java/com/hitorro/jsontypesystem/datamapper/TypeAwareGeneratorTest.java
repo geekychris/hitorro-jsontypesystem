@@ -21,6 +21,7 @@
  */
 package com.hitorro.jsontypesystem.datamapper;
 
+import com.hitorro.jsontypesystem.testsupport.HtTestConfig;
 import tools.jackson.databind.JsonNode;
 import com.hitorro.jsontypesystem.JVS;
 import com.hitorro.util.json.String2JsonMapper;
@@ -45,10 +46,7 @@ class TypeAwareGeneratorTest {
 
 	@BeforeAll
 	static void setup() {
-		File genDir = new File("config/generators");
-		if (!genDir.exists()) genDir = new File("hitorro-util/config/generators");
-		if (!genDir.exists()) genDir = new File("../config/generators");
-		if (!genDir.exists()) genDir = new File("../hitorro-util/config/generators");
+		File genDir = HtTestConfig.generatorsDir();
 		generators = new DataGenerators(genDir);
 	}
 
