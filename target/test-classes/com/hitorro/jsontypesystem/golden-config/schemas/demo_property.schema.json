@@ -1,0 +1,74 @@
+{
+  "$schema" : "https://json-schema.org/draft/2020-12/schema",
+  "$id" : "core_property.schema.json",
+  "title" : "property",
+  "x-hitorro-name" : "property",
+  "x-hitorro-super" : "sysobject",
+  "allOf" : [ {
+    "$ref" : "core_sysobject.schema.json"
+  }, {
+    "type" : "object",
+    "properties" : {
+      "listing_id" : {
+        "$ref" : "core_string.schema.json"
+      },
+      "property_type" : {
+        "$ref" : "core_string.schema.json"
+      },
+      "address" : {
+        "$ref" : "core_string.schema.json"
+      },
+      "city" : {
+        "$ref" : "core_string.schema.json"
+      },
+      "state" : {
+        "$ref" : "core_string.schema.json"
+      },
+      "zip_code" : {
+        "$ref" : "core_string.schema.json"
+      },
+      "country" : {
+        "$ref" : "core_string.schema.json"
+      },
+      "price" : {
+        "$ref" : "core_long.schema.json"
+      },
+      "bedrooms" : {
+        "$ref" : "core_long.schema.json"
+      },
+      "bathrooms" : {
+        "$ref" : "core_long.schema.json"
+      },
+      "square_feet" : {
+        "$ref" : "core_long.schema.json"
+      },
+      "year_built" : {
+        "$ref" : "core_long.schema.json"
+      },
+      "features" : {
+        "$ref" : "core_mls.schema.json"
+      },
+      "amenities" : {
+        "type" : "array",
+        "items" : {
+          "$ref" : "core_string.schema.json"
+        }
+      },
+      "images" : {
+        "type" : "array",
+        "items" : {
+          "$ref" : "core_url.schema.json"
+        }
+      },
+      "virtual_tour" : {
+        "$ref" : "core_url.schema.json"
+      },
+      "agent" : {
+        "$ref" : "core_string.schema.json"
+      },
+      "status" : {
+        "$ref" : "core_string.schema.json"
+      }
+    }
+  } ]
+}

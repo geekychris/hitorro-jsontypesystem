@@ -1,0 +1,8 @@
+{
+  "$schema" : "https://json-schema.org/draft/2020-12/schema",
+  "$id" : "core_url.schema.json",
+  "title" : "url",
+  "x-hitorro-name" : "url",
+  "type" : "string",
+  "x-hitorro-primitivetype" : "url"
+}

@@ -1,0 +1,8 @@
+{
+  "$schema" : "https://json-schema.org/draft/2020-12/schema",
+  "$id" : "core_date.schema.json",
+  "title" : "date",
+  "x-hitorro-name" : "date",
+  "type" : "string",
+  "x-hitorro-primitivetype" : "date"
+}
