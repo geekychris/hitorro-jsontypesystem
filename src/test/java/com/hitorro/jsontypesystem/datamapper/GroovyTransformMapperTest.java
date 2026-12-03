@@ -21,6 +21,7 @@
  */
 package com.hitorro.jsontypesystem.datamapper;
 
+import com.hitorro.jsontypesystem.testsupport.HtTestConfig;
 import tools.jackson.databind.JsonNode;
 import com.hitorro.jsontypesystem.JVS;
 import com.hitorro.util.core.iterator.MappingIterator;
@@ -44,12 +45,7 @@ class GroovyTransformMapperTest {
 
 	@BeforeAll
 	static void findGeneratorsDir() {
-		generatorsDir = new File("config/generators");
-		if (!generatorsDir.exists()) {
-			generatorsDir = new File("hitorro-util/config/generators");
-			if (!generatorsDir.exists()) generatorsDir = new File("../config/generators");
-			if (!generatorsDir.exists()) generatorsDir = new File("../hitorro-util/config/generators");
-		}
+		generatorsDir = HtTestConfig.generatorsDir();
 	}
 
 	private DataGenerators generators() {

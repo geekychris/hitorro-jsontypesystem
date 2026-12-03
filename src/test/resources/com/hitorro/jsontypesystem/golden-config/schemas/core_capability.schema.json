@@ -1,0 +1,24 @@
+{
+  "$schema" : "https://json-schema.org/draft/2020-12/schema",
+  "$id" : "core_capability.schema.json",
+  "title" : "capability",
+  "x-hitorro-name" : "capability",
+  "type" : "object",
+  "properties" : {
+    "capability" : {
+      "$ref" : "core_string.schema.json"
+    },
+    "segment" : {
+      "$ref" : "core_string.schema.json"
+    },
+    "internal_url" : {
+      "$ref" : "core_url.schema.json"
+    },
+    "external_url" : {
+      "$ref" : "core_url.schema.json"
+    },
+    "active" : {
+      "$ref" : "core_boolean.schema.json"
+    }
+  }
+}

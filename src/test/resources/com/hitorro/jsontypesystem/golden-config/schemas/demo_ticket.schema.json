@@ -1,0 +1,56 @@
+{
+  "$schema" : "https://json-schema.org/draft/2020-12/schema",
+  "$id" : "core_ticket.schema.json",
+  "title" : "ticket",
+  "x-hitorro-name" : "ticket",
+  "x-hitorro-super" : "sysobject",
+  "allOf" : [ {
+    "$ref" : "core_sysobject.schema.json"
+  }, {
+    "type" : "object",
+    "properties" : {
+      "ticket_number" : {
+        "$ref" : "core_string.schema.json"
+      },
+      "status" : {
+        "$ref" : "core_string.schema.json"
+      },
+      "priority" : {
+        "$ref" : "core_string.schema.json"
+      },
+      "category" : {
+        "$ref" : "core_string.schema.json"
+      },
+      "assigned_to" : {
+        "$ref" : "core_string.schema.json"
+      },
+      "reporter" : {
+        "$ref" : "core_string.schema.json"
+      },
+      "issue" : {
+        "$ref" : "core_mls.schema.json"
+      },
+      "resolution" : {
+        "$ref" : "core_mls.schema.json"
+      },
+      "tags" : {
+        "type" : "array",
+        "items" : {
+          "$ref" : "core_string.schema.json"
+        }
+      },
+      "due_date" : {
+        "$ref" : "core_date.schema.json"
+      },
+      "closed_date" : {
+        "$ref" : "core_date.schema.json"
+      },
+      "attachments" : {
+        "type" : "array",
+        "items" : {
+          "$ref" : "core_url.schema.json"
+        }
+      }
+    }
+  } ]
+}

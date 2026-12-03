@@ -1,0 +1,20 @@
+{
+  "$schema" : "https://json-schema.org/draft/2020-12/schema",
+  "$id" : "core_qanda.schema.json",
+  "title" : "qanda",
+  "x-hitorro-name" : "qanda",
+  "x-hitorro-super" : "sysobject",
+  "allOf" : [ {
+    "$ref" : "core_sysobject.schema.json"
+  }, {
+    "type" : "object",
+    "properties" : {
+      "question" : {
+        "$ref" : "core_mls.schema.json"
+      },
+      "answer" : {
+        "$ref" : "core_mls.schema.json"
+      }
+    }
+  } ]
+}
