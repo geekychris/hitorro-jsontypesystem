@@ -1,0 +1,38 @@
+{
+  "id": {
+    "domain": "demo",
+    "did": "document-1"
+  },
+  "times": {
+    "created": "2026-01-15T10:30:00Z",
+    "modified": "2026-01-15T10:30:00Z"
+  },
+  "title": {
+    "mls": [
+      {
+        "lang": "en",
+        "text": "Example document"
+      }
+    ]
+  },
+  "filename": "example",
+  "file_type": "example",
+  "file_size": 42,
+  "version": "example",
+  "author": "example",
+  "department": "example",
+  "content": {
+    "mls": [
+      {
+        "lang": "en",
+        "text": "Example text"
+      }
+    ]
+  },
+  "keywords": [
+    "example"
+  ],
+  "classification": "example",
+  "checksum": "example",
+  "download_url": "https://example.com/x"
+}

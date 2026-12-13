@@ -1,0 +1,66 @@
+{
+  "descriptorVersion": 1,
+  "name": "demo_thing",
+  "description": "Fixture type for the descriptor diff tests",
+  "super": "core_sysobject",
+  "fetchLang": false,
+  "fields": [
+    {
+      "name": "title",
+      "type": "core_string",
+      "primitive": "string",
+      "vector": false,
+      "i18n": false,
+      "computed": false,
+      "groups": [
+        { "name": "index", "method": "text", "tags": ["basic"], "isDefault": false }
+      ]
+    },
+    {
+      "name": "count",
+      "type": "core_int",
+      "primitive": "int",
+      "vector": false,
+      "i18n": false,
+      "computed": false,
+      "groups": []
+    },
+    {
+      "name": "labels",
+      "type": "core_string",
+      "primitive": "string",
+      "vector": true,
+      "i18n": false,
+      "computed": false,
+      "groups": []
+    },
+    {
+      "name": "title_clean",
+      "type": "core_string",
+      "primitive": "string",
+      "vector": false,
+      "i18n": false,
+      "computed": true,
+      "derivedFrom": ["title"],
+      "mapper": "dynamic-mapper:html-scrubber",
+      "groups": [
+        { "name": "enrich", "method": "text", "tags": ["clean"], "isDefault": false }
+      ]
+    }
+  ],
+  "projections": {
+    "enrich": {
+      "title_clean": [
+        { "name": "enrich", "method": "text", "tags": ["clean"], "isDefault": false }
+      ]
+    },
+    "index": {
+      "title": [
+        { "name": "index", "method": "text", "tags": ["basic"], "isDefault": false }
+      ]
+    }
+  },
+  "configHash": "sha256:00",
+  "contentHash": "sha256:01",
+  "sourceRevision": "rev-1"
+}

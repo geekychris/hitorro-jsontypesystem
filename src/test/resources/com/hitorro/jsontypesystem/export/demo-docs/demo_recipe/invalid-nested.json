@@ -1,0 +1,48 @@
+{
+  "id": {
+    "domain": "demo",
+    "did": "recipe-1"
+  },
+  "times": {
+    "created": "2026-01-15T10:30:00Z",
+    "modified": "2026-01-15T10:30:00Z"
+  },
+  "title": {
+    "mls": [
+      {
+        "lang": 1,
+        "text": "Example recipe"
+      }
+    ]
+  },
+  "cuisine": "example",
+  "course": "example",
+  "prep_time": 42,
+  "cook_time": 42,
+  "servings": 42,
+  "difficulty": "example",
+  "ingredients": {
+    "mls": [
+      {
+        "lang": "en",
+        "text": "Example text"
+      }
+    ]
+  },
+  "instructions": {
+    "mls": [
+      {
+        "lang": "en",
+        "text": "Example text"
+      }
+    ]
+  },
+  "dietary_tags": [
+    "example"
+  ],
+  "calories": 42,
+  "images": [
+    "https://example.com/x"
+  ],
+  "chef": "example"
+}
