@@ -1,0 +1,156 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>PlanProjectionContext.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">hitorro-jsontypesystem</a> &gt; <a href="index.source.html" class="el_package">com.hitorro.jsontypesystem.projections.plan</a> &gt; <span class="el_source">PlanProjectionContext.java</span></div><h1>PlanProjectionContext.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2006-2026 Chris Collins
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the &quot;Software&quot;), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all
+ * copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED &quot;AS IS&quot;, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
+ */
+package com.hitorro.jsontypesystem.projections.plan;
+
+import com.hitorro.jsontypesystem.JVS;
+import com.hitorro.jsontypesystem.executors.ProjectionContext;
+import com.hitorro.util.json.keys.propaccess.Propaccess;
+import tools.jackson.databind.JsonNode;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Supplier;
+
+/**
+ * Context of one PLAN walk. A subclass, so {@link ProjectionContext} gains nothing. It owns the
+ * walk's {@link ValueCache} and exposes the run's explicit outputs.
+ *
+ * &lt;p&gt;{@code source} (inherited, read by the walker too) is the caller's document only when the run
+ * has a {@link SourceEditor}; otherwise it is a private snapshot, so reads (which in this type
+ * system can create intermediate nodes and compute dynamic fields) never change the caller's JVS.&lt;/p&gt;
+ */
+public final class PlanProjectionContext extends ProjectionContext {
+
+    private final PlanOutputs outputs;
+<span class="fc" id="L46">    private final ValueCache cache = new ValueCache();</span>
+<span class="fc" id="L47">    private final Map&lt;Class&lt;?&gt;, Object&gt; state = new HashMap&lt;&gt;();</span>
+<span class="fc" id="L48">    private final List&lt;String&gt; failClosed = new ArrayList&lt;&gt;();</span>
+
+<span class="fc" id="L50">    PlanProjectionContext(JVS original, PlanOutputs outputs) {</span>
+<span class="fc" id="L51">        this.outputs = outputs;</span>
+<span class="fc bfc" id="L52" title="All 2 branches covered.">        this.source = outputs.editor() != null ? outputs.editor().document() : snapshot(original);</span>
+<span class="fc" id="L53">        this.target = new JVS();</span>
+<span class="fc" id="L54">        this.documentStore = outputs.documentStore();</span>
+<span class="fc" id="L55">        this.embeddingProvider = outputs.embeddingProvider();</span>
+<span class="fc" id="L56">        this.redactionKey = outputs.redactionKey();</span>
+<span class="fc" id="L57">    }</span>
+
+    /** A private copy that keeps the original's type (a type not in the registry would not survive {@code clone()}). */
+    private static JVS snapshot(JVS original) {
+<span class="fc" id="L61">        JVS copy = original.clone();</span>
+<span class="pc bpc" id="L62" title="1 of 4 branches missed.">        if (original.getType() != null &amp;&amp; copy.getType() == null) {</span>
+<span class="fc" id="L63">            copy.setType(original.getType());</span>
+        }
+<span class="fc" id="L65">        return copy;</span>
+    }
+
+    /** The value at {@code path}, read from the document at most once per walk. Do not mutate it. */
+    public JsonNode read(Propaccess path) {
+<span class="fc" id="L70">        return cache.read(source, path);</span>
+    }
+
+    /** Enrich's read: lets dynamic fields compute and keeps the result in the edited document. */
+    public JsonNode touch(Propaccess path) {
+<span class="fc" id="L75">        SourceEditor e = outputs.editor();</span>
+<span class="fc bfc" id="L76" title="All 2 branches covered.">        if (e == null) {</span>
+<span class="fc" id="L77">            return read(path);</span>
+        }
+<span class="fc" id="L79">        cache.invalidate(path.toString());</span>
+<span class="fc" id="L80">        JsonNode v = e.touch(path);</span>
+<span class="fc" id="L81">        cache.invalidate(path.toString());</span>
+<span class="fc" id="L82">        return v;</span>
+    }
+
+    /** Writes through the editor and invalidates the cached path. */
+    public void editSet(String path, JsonNode value) {
+<span class="fc" id="L87">        requireEditor().set(path, value);</span>
+<span class="fc" id="L88">        cache.invalidate(path);</span>
+<span class="fc" id="L89">    }</span>
+
+    public void editRemove(String path) {
+<span class="fc" id="L92">        requireEditor().remove(path);</span>
+<span class="fc" id="L93">        cache.invalidate(path);</span>
+<span class="fc" id="L94">    }</span>
+
+    private SourceEditor requireEditor() {
+<span class="pc bpc" id="L97" title="1 of 2 branches missed.">        if (outputs.editor() == null) {</span>
+<span class="nc" id="L98">            throw new IllegalStateException(&quot;this projection changes the source and needs PlanOutputs.editSource(...)&quot;);</span>
+        }
+<span class="fc" id="L100">        return outputs.editor();</span>
+    }
+
+    public PlanOutputs outputs() {
+<span class="fc" id="L104">        return outputs;</span>
+    }
+
+    public TargetWriter writer() {
+<span class="fc" id="L108">        return outputs.targetWriter();</span>
+    }
+
+    public IndexSink indexSink() {
+<span class="fc" id="L112">        return outputs.indexSink();</span>
+    }
+
+    public SourceEditor editor() {
+<span class="nc" id="L116">        return outputs.editor();</span>
+    }
+
+    public ViolationCollector violationCollector() {
+<span class="fc" id="L120">        return outputs.violations();</span>
+    }
+
+    public FingerprintCollector fingerprintCollector() {
+<span class="fc" id="L124">        return outputs.fingerprint();</span>
+    }
+
+    public ProjectionResult result() {
+<span class="fc" id="L128">        return outputs.result();</span>
+    }
+
+    public ValueCache cache() {
+<span class="nc" id="L132">        return cache;</span>
+    }
+
+    /** Per-walk scratch state for a kind (redact keeps its queue here). */
+    @SuppressWarnings(&quot;unchecked&quot;)
+    public &lt;T&gt; T state(Class&lt;T&gt; type, Supplier&lt;T&gt; init) {
+<span class="fc" id="L138">        return (T) state.computeIfAbsent(type, k -&gt; init.get());</span>
+    }
+
+    @SuppressWarnings(&quot;unchecked&quot;)
+    public &lt;T&gt; T stateOrNull(Class&lt;T&gt; type) {
+<span class="fc" id="L143">        return (T) state.get(type);</span>
+    }
+
+    void markFailClosed(String kind, String path, Throwable cause) {
+<span class="fc" id="L147">        failClosed.add(kind);</span>
+<span class="fc" id="L148">        outputs.result().fail(kind, path, String.valueOf(cause));</span>
+<span class="fc" id="L149">    }</span>
+
+    /** Whether a FAIL_CLOSED kind recorded a failure in this walk. */
+    public boolean failedClosed(String kind) {
+<span class="fc" id="L153">        return failClosed.contains(kind);</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

@@ -1,0 +1,113 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>GeneratorRegistry.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">hitorro-jsontypesystem</a> &gt; <a href="index.source.html" class="el_package">com.hitorro.jsontypesystem.datamapper</a> &gt; <span class="el_source">GeneratorRegistry.java</span></div><h1>GeneratorRegistry.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2006-2025 Chris Collins
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the &quot;Software&quot;), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all
+ * copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED &quot;AS IS&quot;, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
+ */
+package com.hitorro.jsontypesystem.datamapper;
+
+import com.hitorro.util.core.Log;
+
+import java.io.File;
+import java.io.IOException;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+
+/**
+ * Named registry of {@link Generator} instances. Scripts define generators
+ * via DSL methods; the registry holds them for lookup by name.
+ *
+ * &lt;p&gt;Pre-loaded with defaults from CSV files in the generators directory.
+ * Scripts can override or add generators at any time.&lt;/p&gt;
+ */
+public class GeneratorRegistry {
+
+<span class="pc" id="L40">	private final Map&lt;String, Generator&gt; generators = new ConcurrentHashMap&lt;&gt;();</span>
+	private final File generatorsDir;
+
+<span class="fc" id="L43">	public GeneratorRegistry(File generatorsDir) {</span>
+<span class="fc" id="L44">		this.generatorsDir = generatorsDir;</span>
+<span class="fc" id="L45">		loadDefaults();</span>
+<span class="fc" id="L46">	}</span>
+
+<span class="nc" id="L48">	public GeneratorRegistry() {</span>
+<span class="nc" id="L49">		this.generatorsDir = null;</span>
+<span class="nc" id="L50">	}</span>
+
+	private void loadDefaults() {
+<span class="pc bpc" id="L53" title="2 of 4 branches missed.">		if (generatorsDir == null || !generatorsDir.exists()) return;</span>
+
+		// Auto-load any CSV file as a generator named after the file
+<span class="fc" id="L56">		File[] csvFiles = generatorsDir.listFiles((d, n) -&gt; n.endsWith(&quot;.csv&quot;));</span>
+<span class="pc bpc" id="L57" title="1 of 2 branches missed.">		if (csvFiles != null) {</span>
+<span class="fc bfc" id="L58" title="All 2 branches covered.">			for (File f : csvFiles) {</span>
+<span class="fc" id="L59">				String name = f.getName().replace(&quot;.csv&quot;, &quot;&quot;);</span>
+				try {
+<span class="fc" id="L61">					generators.put(name, Generators.csv(f));</span>
+<span class="nc" id="L62">				} catch (IOException e) {</span>
+<span class="nc" id="L63">					Log.util.error(&quot;Failed to load generator CSV %s: %s&quot;, f.getName(), e.getMessage());</span>
+<span class="fc" id="L64">				}</span>
+			}
+		}
+
+		// Built-in generators
+<span class="fc" id="L69">		generators.putIfAbsent(&quot;uuid&quot;, Generators.uuid());</span>
+<span class="fc" id="L70">		generators.putIfAbsent(&quot;date&quot;, Generators.date());</span>
+<span class="fc" id="L71">		generators.putIfAbsent(&quot;timestamp&quot;, Generators.timestamp());</span>
+<span class="fc" id="L72">		generators.putIfAbsent(&quot;iso_now&quot;, Generators.isoNow());</span>
+<span class="fc" id="L73">		generators.putIfAbsent(&quot;bool&quot;, Generators.randomBool());</span>
+<span class="fc" id="L74">		generators.putIfAbsent(&quot;sequence&quot;, Generators.sequence());</span>
+<span class="fc" id="L75">	}</span>
+
+	public void register(String name, Generator generator) {
+<span class="fc" id="L78">		generators.put(name, generator);</span>
+<span class="fc" id="L79">	}</span>
+
+	public Generator get(String name) {
+<span class="fc" id="L82">		return generators.get(name);</span>
+	}
+
+	public boolean has(String name) {
+<span class="fc" id="L86">		return generators.containsKey(name);</span>
+	}
+
+	/**
+	 * Get a value from a named generator. Returns null if the generator doesn't exist.
+	 */
+	public Object next(String name) {
+<span class="fc" id="L93">		Generator g = generators.get(name);</span>
+<span class="pc bpc" id="L94" title="1 of 2 branches missed.">		return g != null ? g.next() : null;</span>
+	}
+
+	/**
+	 * Get a string value from a named generator.
+	 */
+	public String nextString(String name) {
+<span class="fc" id="L101">		Generator g = generators.get(name);</span>
+<span class="pc bpc" id="L102" title="1 of 2 branches missed.">		return g != null ? g.nextString() : null;</span>
+	}
+
+	public File getGeneratorsDir() {
+<span class="nc" id="L106">		return generatorsDir;</span>
+	}
+
+	public int size() {
+<span class="nc" id="L110">		return generators.size();</span>
+	}
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>TagSelection.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">hitorro-jsontypesystem</a> &gt; <a href="index.source.html" class="el_package">com.hitorro.jsontypesystem.projections.plan</a> &gt; <span class="el_source">TagSelection.java</span></div><h1>TagSelection.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2006-2026 Chris Collins
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the &quot;Software&quot;), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all
+ * copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED &quot;AS IS&quot;, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
+ */
+package com.hitorro.jsontypesystem.projections.plan;
+
+import com.hitorro.jsontypesystem.BaseT;
+import com.hitorro.jsontypesystem.executors.GroupTagPredicates;
+
+import java.util.Set;
+import java.util.function.Predicate;
+
+/**
+ * HITORRO-4: one tag-selection rule, used by every PLAN-registered kind, replacing the three
+ * divergent &quot;what does 'no tags requested' mean&quot; defaults the study found: hitorro-objretrieval's
+ * {@code BaseProjectionMapper} uses basic-plus-untagged, {@link GroupTagPredicates#anyOfOrUntagged}
+ * called with an empty set degrades to &quot;everything&quot;, and hitorro-index's Lucene path ignores tags
+ * entirely. A {@link ProjectionKindRegistry} registration declares its default explicitly instead
+ * of each caller guessing.
+ */
+public final class TagSelection {
+
+    /** No tag filtering at all — every group for the kind's own group-name predicate runs. */
+<span class="fc" id="L41">    public static final TagSelection ALL = new TagSelection(GroupTagPredicates.anyGroup(), &quot;all&quot;, null);</span>
+    // Explicit defaults per caller (HITORRO-72):
+    //   ProjectionRunner / registry callers that pass nothing: ALL (what a direct legacy mapper does).
+    //   objretrieval enrich/remove (and FixupRetriever through them): objretrievalDefault(tags).
+    //   index/Lucene: ignores tags (kind selector only), so its PlanKind default is ALL.
+
+    private final Predicate&lt;BaseT&gt; predicate;
+    private final String mode;
+    private final Set&lt;String&gt; tags;
+
+<span class="fc" id="L51">    private TagSelection(Predicate&lt;BaseT&gt; predicate, String mode, Set&lt;String&gt; tags) {</span>
+<span class="fc" id="L52">        this.predicate = predicate;</span>
+<span class="fc" id="L53">        this.mode = mode;</span>
+<span class="fc" id="L54">        this.tags = tags;</span>
+<span class="fc" id="L55">    }</span>
+
+    /** Groups tagged with any of {@code tags}, plus untagged groups — hitorro-objretrieval's
+     *  historical &quot;basic&quot; default, generalised to an explicit tag set. */
+    public static TagSelection anyOfOrUntagged(Set&lt;String&gt; tags) {
+<span class="fc" id="L60">        return new TagSelection(GroupTagPredicates.anyOfOrUntagged(tags), &quot;anyOfOrUntagged&quot;, tags);</span>
+    }
+
+    /** Groups tagged with any of {@code tags}; untagged groups are excluded. */
+    public static TagSelection anyOf(Set&lt;String&gt; tags) {
+<span class="fc" id="L65">        return new TagSelection(GroupTagPredicates.anyOf(tags), &quot;anyOf&quot;, tags);</span>
+    }
+
+    /**
+     * The rule objretrieval's {@code BaseProjectionMapper} has always applied: no tags requested
+     * means {@code basic} plus untagged groups; otherwise the given tags plus untagged groups.
+     * (Unlike {@link #anyOfOrUntagged} called with an empty set, which selects every group.)
+     */
+    public static TagSelection objretrievalDefault(String... tags) {
+<span class="pc bpc" id="L74" title="1 of 4 branches missed.">        if (tags == null || tags.length == 0) {</span>
+<span class="fc" id="L75">            return basic();</span>
+        }
+<span class="fc" id="L77">        return anyOfOrUntagged(Set.of(tags));</span>
+    }
+
+    /** {@code basic}-tagged groups plus untagged groups. */
+    public static TagSelection basic() {
+<span class="fc" id="L82">        return anyOfOrUntagged(Set.of(&quot;basic&quot;));</span>
+    }
+
+    public Predicate&lt;BaseT&gt; predicate() {
+<span class="fc" id="L86">        return predicate;</span>
+    }
+
+    /** Stable key for cache naming — see {@link ProjectionKindRegistry}. Distinguishes both mode
+     *  (all / anyOf / anyOfOrUntagged) and the tag set, so two selections that would behave
+     *  differently never collide on the same shared {@code Type.getExecBuilderCache} entry. */
+    public String cacheKeySuffix() {
+<span class="pc bpc" id="L93" title="1 of 4 branches missed.">        if (tags == null || tags.isEmpty()) {</span>
+<span class="fc" id="L94">            return mode;</span>
+        }
+<span class="fc" id="L96">        return mode + &quot;:&quot; + String.join(&quot;,&quot;, tags.stream().sorted().toList());</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

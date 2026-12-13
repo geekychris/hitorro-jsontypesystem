@@ -1,0 +1,482 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>JVS.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">hitorro-jsontypesystem</a> &gt; <a href="index.source.html" class="el_package">com.hitorro.jsontypesystem</a> &gt; <span class="el_source">JVS.java</span></div><h1>JVS.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2006-2025 Chris Collins
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the &quot;Software&quot;), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all
+ * copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED &quot;AS IS&quot;, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
+ */
+package com.hitorro.jsontypesystem;
+
+import tools.jackson.databind.JsonNode;
+import com.hitorro.util.core.iterator.helpers.FileMappers;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.JsonNodeFactory;
+import tools.jackson.databind.node.ObjectNode;
+import com.hitorro.util.basefile.fs.BaseFile;
+import com.hitorro.util.core.Log;
+import com.hitorro.util.core.date.DateResolution;
+import com.hitorro.util.core.params.JsonKeyMap;
+import com.hitorro.util.core.string.Fmt;
+import com.hitorro.util.core.string.StringUtil;
+import com.hitorro.util.io.FileUtil;
+import com.hitorro.util.json.JSONUtil;
+import com.hitorro.util.json.String2JsonMapper;
+import com.hitorro.util.json.keys.JsonInitableProperty;
+import com.hitorro.util.json.keys.StringProperty;
+import com.hitorro.util.json.keys.propaccess.PAContext;
+import com.hitorro.util.json.keys.propaccess.Propaccess;
+import com.hitorro.util.json.keys.propaccess.PropaccessError;
+import com.hitorro.util.json.keys.propaccess.PropaccessIterator;
+import com.hitorro.util.json.keys.propaccess.VS;
+import com.hitorro.util.json.mapper.Json2StringMapper;
+
+import java.io.File;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.Date;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Map;
+import java.util.Properties;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Function;
+import com.hitorro.util.json.JsonValues;
+
+public class JVS implements VS {
+
+	// Well-known keys
+<span class="fc" id="L63">	public static StringProperty typeKey = new StringProperty(&quot;type&quot;, &quot;&quot;, null);</span>
+<span class="fc" id="L64">	public static Propaccess didKey = new Propaccess(&quot;id.did&quot;);</span>
+<span class="fc" id="L65">	public static Propaccess idKey = new Propaccess(&quot;id.id&quot;);</span>
+<span class="fc" id="L66">	public static Propaccess createdKey = new Propaccess(&quot;times.created&quot;);</span>
+<span class="fc" id="L67">	public static Propaccess modifiedKey = new Propaccess(&quot;times.modified&quot;);</span>
+<span class="fc" id="L68">	public static Propaccess titleKey = new Propaccess(&quot;title.mls&quot;);</span>
+<span class="fc" id="L69">	public static Propaccess bodyKey = new Propaccess(&quot;body.mls&quot;);</span>
+<span class="fc" id="L70">	public static Propaccess domainKey = new Propaccess(&quot;id.domain&quot;);</span>
+<span class="fc" id="L71">	public static Propaccess docKey = new Propaccess(&quot;doc&quot;);</span>
+
+	// Variable resolution constants
+	public static final String VariableStart = &quot;${&quot;;
+	public static final String VariableEnd = &quot;}&quot;;
+
+	// Comparators and functions
+<span class="fc" id="L78">	public static Comparator&lt;JVS&gt; identityComparator = (o1, o2) -&gt; o1.getId().compareTo(o2.getId());</span>
+<span class="fc" id="L79">	public static Function&lt;JVS, String&gt; keyGenerator = JVS::getId;</span>
+
+	// Propaccess cache for string-path methods — bounded to prevent memory leaks with dynamic paths
+	private static final int PA_CACHE_MAX_SIZE = 10000;
+<span class="fc" id="L83">	private static final ConcurrentHashMap&lt;String, Propaccess&gt; paCache = new ConcurrentHashMap&lt;&gt;();</span>
+
+	private JsonNode root;
+	private Type type;
+<span class="pc" id="L87">	private PAContext propaccessContext = PAContext.AlwaysCreate;</span>
+
+<span class="fc" id="L89">	public JVS(JsonNode root) {</span>
+<span class="fc" id="L90">		this.root = root;</span>
+<span class="fc" id="L91">		String typeString = typeKey.apply(root);</span>
+<span class="fc bfc" id="L92" title="All 2 branches covered.">		if (StringUtil.nullOrEmptyString(typeString)) {</span>
+<span class="fc" id="L93">			return;</span>
+		}
+<span class="fc" id="L95">		this.type = JsonTypeSystem.getMe().getType(typeString);</span>
+<span class="fc" id="L96">		setTypeAux(type);</span>
+<span class="fc" id="L97">	}</span>
+
+	public JVS() {
+<span class="fc" id="L100">		this(JsonNodeFactory.instance.objectNode());</span>
+<span class="fc" id="L101">	}</span>
+
+<span class="nc" id="L103">	public JVS(Type type) {</span>
+<span class="nc" id="L104">		root = JsonNodeFactory.instance.objectNode();</span>
+		try {
+<span class="nc" id="L106">			set(typeKey, type.getName());</span>
+<span class="nc" id="L107">		} catch (PropaccessError propaccessError) {</span>
+<span class="nc" id="L108">			Log.util.error(&quot;Failed to set type on new JVS&quot;, propaccessError);</span>
+<span class="nc" id="L109">		}</span>
+<span class="nc" id="L110">	}</span>
+
+	static Propaccess cachedPropaccess(String path) {
+<span class="fc" id="L113">		Propaccess cached = paCache.get(path);</span>
+<span class="fc bfc" id="L114" title="All 2 branches covered.">		if (cached == null) {</span>
+<span class="fc" id="L115">			cached = new Propaccess(path);</span>
+<span class="pc bpc" id="L116" title="1 of 2 branches missed.">			if (paCache.size() &lt; PA_CACHE_MAX_SIZE) {</span>
+<span class="fc" id="L117">				paCache.put(path, cached);</span>
+			}
+		}
+<span class="pc bpc" id="L120" title="1 of 2 branches missed.">		if (Propaccess.getStrategy() == Propaccess.Strategy.OPTIMIZED) {</span>
+			// No caller mutates the Propaccess instances this returns (verified by tracing
+			// the get/set call graph), so under OPTIMIZED we skip the defensive copy below.
+<span class="nc" id="L123">			return cached;</span>
+		}
+<span class="fc" id="L125">		return new Propaccess(cached);</span>
+	}
+
+	public static JVS read(String json) {
+<span class="fc" id="L129">		String2JsonMapper mapper = new String2JsonMapper();</span>
+<span class="fc" id="L130">		return new JVS(mapper.apply(json));</span>
+	}
+
+	public static JVS read(File file) throws Exception {
+<span class="nc" id="L134">		return new JVS(FileMappers.fsStaxJsonIter.apply(file).getFirstItemAndClose());</span>
+	}
+
+	public static JVS read(BaseFile bf) throws Exception {
+<span class="nc" id="L138">		JsonNode jn = bf.getJsonNode();</span>
+<span class="nc bnc" id="L139" title="All 2 branches missed.">		if (jn == null) {</span>
+<span class="nc" id="L140">			return null;</span>
+		}
+<span class="nc" id="L142">		return new JVS(jn);</span>
+	}
+
+	public JVS getJVSChild(Propaccess pa) {
+<span class="nc" id="L146">		JsonNode node = get(pa);</span>
+<span class="nc bnc" id="L147" title="All 2 branches missed.">		if (node != null) {</span>
+<span class="nc" id="L148">			return new JVS(node);</span>
+		}
+<span class="nc" id="L150">		return null;</span>
+	}
+
+	public JVS getDoc() {
+<span class="nc" id="L154">		return getJVSChild(docKey);</span>
+	}
+
+	public void setDoc(JVS doc) {
+<span class="nc" id="L158">		setJVSChild(docKey, doc);</span>
+<span class="nc" id="L159">	}</span>
+
+	public void setJVSChild(Propaccess pa, JVS doc) {
+<span class="nc" id="L162">		set(pa, doc.getJsonNode());</span>
+<span class="nc" id="L163">	}</span>
+
+	public JsonNode getJsonNode() {
+<span class="fc" id="L166">		return root;</span>
+	}
+
+	public void clear() {
+<span class="nc" id="L170">		root = JsonNodeFactory.instance.objectNode();</span>
+<span class="nc" id="L171">	}</span>
+
+	public final String resolveJsonVariable(String value, JVS overide) {
+<span class="fc bfc" id="L174" title="All 2 branches covered.">		if (value == null) {</span>
+<span class="fc" id="L175">			return null;</span>
+		}
+		try {
+<span class="fc" id="L178">			JsonNode n = JVSVariableResolver.resolveTextVariableAux(value, this, overide);</span>
+<span class="fc bfc" id="L179" title="All 2 branches covered.">			if (n == null) {</span>
+<span class="fc" id="L180">				return value;</span>
+			}
+<span class="fc" id="L182">			return JsonValues.textValue(n);</span>
+<span class="nc" id="L183">		} catch (PropaccessError propaccessError) {</span>
+<span class="nc" id="L184">			return null;</span>
+		}
+	}
+
+	public final String resolveJsonVariable(String value) {
+<span class="fc" id="L189">		return resolveJsonVariable(value, null);</span>
+	}
+
+	public JVS clone() {
+<span class="fc" id="L193">		return new JVS((JsonNode) root.deepCopy());</span>
+	}
+
+	public List&lt;JsonKeyMap&gt; getSubMaps(String root) throws PropaccessError {
+<span class="nc" id="L197">		List&lt;JsonKeyMap&gt; list = new ArrayList&lt;&gt;();</span>
+<span class="nc" id="L198">		JsonNode childKeys = get(root);</span>
+<span class="nc" id="L199">		Iterator&lt;Map.Entry&lt;String, JsonNode&gt;&gt; iter = childKeys.properties().iterator();</span>
+<span class="nc bnc" id="L200" title="All 2 branches missed.">		while (iter.hasNext()) {</span>
+<span class="nc" id="L201">			Map.Entry&lt;String, JsonNode&gt; e = iter.next();</span>
+<span class="nc" id="L202">			list.add(new JsonKeyMap(e.getKey(), e.getValue()));</span>
+<span class="nc" id="L203">		}</span>
+<span class="nc" id="L204">		return list;</span>
+	}
+
+	public String getId() throws PropaccessError {
+<span class="fc" id="L208">		return getString(idKey);</span>
+	}
+
+	private void setTypeAux(final Type type) {
+<span class="fc" id="L212">		this.type = type;</span>
+<span class="fc bfc" id="L213" title="All 2 branches covered.">		if (type != null) {</span>
+<span class="fc" id="L214">			propaccessContext = type.getPaContext();</span>
+		}
+<span class="fc" id="L216">	}</span>
+
+	/**
+	 * @deprecated Use {@link #addLangText(Propaccess, String, String)} instead.
+	 *             The append issue for empty MLS arrays has been fixed in PAContextTyped.
+	 */
+	@Deprecated
+	public JVS addLangTextTemporaryReLook(Propaccess field, String text, String lang) {
+<span class="fc" id="L224">		ObjectNode node = JsonNodeFactory.instance.objectNode();</span>
+<span class="fc" id="L225">		node.put(&quot;text&quot;, text).put(&quot;lang&quot;, lang);</span>
+<span class="fc" id="L226">		ArrayNode an = JsonNodeFactory.instance.arrayNode();</span>
+<span class="fc" id="L227">		an.add(node);</span>
+<span class="fc" id="L228">		set(field, an);</span>
+<span class="fc" id="L229">		return this;</span>
+	}
+
+	public JVS addLangText(Propaccess field, String text, String lang) throws PropaccessError {
+<span class="nc" id="L233">		ObjectNode node = JsonNodeFactory.instance.objectNode();</span>
+<span class="nc" id="L234">		node.put(&quot;text&quot;, text).put(&quot;lang&quot;, lang);</span>
+<span class="nc" id="L235">		append(field, node);</span>
+<span class="nc" id="L236">		return this;</span>
+	}
+
+	public JVS setDates(Date published, Date modified) throws PropaccessError {
+<span class="nc" id="L240">		set(createdKey, DateResolution.json.getFormatted(published));</span>
+<span class="nc" id="L241">		set(modifiedKey, DateResolution.json.getFormatted(modified));</span>
+<span class="nc" id="L242">		return this;</span>
+	}
+
+	public Type getType() {
+<span class="fc" id="L246">		return type;</span>
+	}
+
+	public JVS setType(String type) {
+<span class="nc" id="L250">		return setType(JsonTypeSystem.getMe().getType(type));</span>
+	}
+
+	public JVS setType(Type type) throws PropaccessError {
+<span class="fc" id="L254">		set(typeKey, type.getName());</span>
+<span class="fc" id="L255">		setTypeAux(type);</span>
+<span class="fc" id="L256">		return this;</span>
+	}
+
+	public JVS setId(String domain, String id) throws PropaccessError {
+<span class="nc" id="L260">		set(domainKey, domain);</span>
+<span class="nc" id="L261">		set(didKey, id);</span>
+<span class="nc" id="L262">		return this;</span>
+	}
+
+	public JVS overidePaContext(PAContext access) {
+<span class="nc" id="L266">		this.propaccessContext = access;</span>
+<span class="nc" id="L267">		return this;</span>
+	}
+
+	public boolean exists(String path) throws PropaccessError {
+<span class="fc" id="L271">		return exists(cachedPropaccess(path));</span>
+	}
+
+	public boolean exists(Propaccess path) throws PropaccessError {
+<span class="fc bfc" id="L275" title="All 2 branches covered.">		return get(path) != null;</span>
+	}
+
+	public JsonNode get(String m, String... path) throws PropaccessError {
+<span class="nc" id="L279">		return get(Fmt.S(m, path));</span>
+	}
+
+	public JsonNode get(String path) throws PropaccessError {
+<span class="fc bfc" id="L283" title="All 2 branches covered.">		if (path == null) {</span>
+<span class="fc" id="L284">			return null;</span>
+		}
+<span class="fc" id="L286">		return get(cachedPropaccess(path));</span>
+	}
+
+	public int getSize(String path) throws PropaccessError {
+<span class="fc" id="L290">		return getSize(cachedPropaccess(path));</span>
+	}
+
+	public int getSize(Propaccess pa) throws PropaccessError {
+<span class="fc" id="L294">		return pa.getSize(this, root, propaccessContext);</span>
+	}
+
+	public JsonNode get(Propaccess pa) throws PropaccessError {
+<span class="pc bpc" id="L298" title="1 of 2 branches missed.">		if (pa == null) {</span>
+<span class="nc" id="L299">			return null;</span>
+		}
+<span class="fc" id="L301">		return pa.get(this, root, propaccessContext);</span>
+	}
+
+	public &lt;E&gt; E getObject(Propaccess pa, JsonInitableProperty&lt;E&gt; initableProp) {
+<span class="nc" id="L305">		JsonNode n = get(pa);</span>
+<span class="nc" id="L306">		return initableProp.apply(n);</span>
+	}
+
+	public JVS set(String path, Object value) throws PropaccessError {
+<span class="fc" id="L310">		set(cachedPropaccess(path), value);</span>
+<span class="fc" id="L311">		return this;</span>
+	}
+
+	public JVS setIfNotNull(Propaccess path, Object value) throws PropaccessError {
+<span class="nc bnc" id="L315" title="All 2 branches missed.">		if (value == null) {</span>
+<span class="nc" id="L316">			return this;</span>
+		}
+<span class="nc" id="L318">		path.set(this, root, propaccessContext, JSONUtil.ensureJsonNode(value));</span>
+<span class="nc" id="L319">		return this;</span>
+	}
+
+	public JVS set(Propaccess path, Object value) throws PropaccessError {
+<span class="fc" id="L323">		path.set(this, root, propaccessContext, JSONUtil.ensureJsonNode(value));</span>
+<span class="fc" id="L324">		return this;</span>
+	}
+
+	public JVS append(Propaccess path, Object value) throws PropaccessError {
+<span class="nc" id="L328">		path.appendObject(this, root, propaccessContext, JSONUtil.ensureJsonNode(value));</span>
+<span class="nc" id="L329">		return this;</span>
+	}
+
+	public JVS set(Propaccess path, int depth, JsonNode value) throws PropaccessError {
+<span class="nc" id="L333">		path.set(this, root, propaccessContext, value, depth);</span>
+<span class="nc" id="L334">		return this;</span>
+	}
+
+	public String getString(String m, String... path) throws PropaccessError {
+<span class="nc" id="L338">		return getString(Fmt.S(m, path));</span>
+	}
+
+	public String getString(String path) throws PropaccessError {
+<span class="fc" id="L342">		return getString(cachedPropaccess(path));</span>
+	}
+
+	public String getString(Propaccess path) throws PropaccessError {
+<span class="fc" id="L346">		return JSONUtil.getString(get(path));</span>
+	}
+
+	public boolean getBoolean(String path) throws PropaccessError {
+<span class="fc" id="L350">		return getBoolean(cachedPropaccess(path));</span>
+	}
+
+	public boolean getBoolean(Propaccess path) throws PropaccessError {
+<span class="fc" id="L354">		JsonNode node = get(path);</span>
+<span class="pc bpc" id="L355" title="1 of 4 branches missed.">		if (node == null || node.isNull()) {</span>
+<span class="fc" id="L356">			return false;</span>
+		}
+<span class="fc" id="L358">		return JsonValues.asBoolean(node);</span>
+	}
+
+	public Date getDate(String path) throws PropaccessError {
+<span class="nc" id="L362">		return getDate(cachedPropaccess(path));</span>
+	}
+
+	public Date getDate(Propaccess path) throws PropaccessError {
+<span class="nc" id="L366">		return JSONUtil.getDate(get(path));</span>
+	}
+
+	public List&lt;String&gt; getStringList(String path) throws PropaccessError {
+<span class="fc" id="L370">		return getStringList(cachedPropaccess(path));</span>
+	}
+
+	public List&lt;String&gt; getStringList(Propaccess path) throws PropaccessError {
+<span class="fc" id="L374">		return JSONUtil.getStringList(get(path));</span>
+	}
+
+	public double getDouble(String path) throws PropaccessError {
+<span class="fc" id="L378">		return getDouble(cachedPropaccess(path));</span>
+	}
+
+	public double getDouble(Propaccess path) throws PropaccessError {
+<span class="fc" id="L382">		return JSONUtil.getDouble(get(path), 0.0);</span>
+
+	}
+
+	public long getLong(String path) throws PropaccessError {
+<span class="fc" id="L387">		return getLong(cachedPropaccess(path));</span>
+	}
+
+	public long getLong(Propaccess path) throws PropaccessError {
+<span class="fc" id="L391">		return JSONUtil.getLong(get(path), 0);</span>
+	}
+
+	public long[] getLongArray(String path) throws PropaccessError {
+<span class="nc" id="L395">		return getLongArray(cachedPropaccess(path));</span>
+	}
+
+	public long[] getLongArray(Propaccess path) throws PropaccessError {
+<span class="nc" id="L399">		return JSONUtil.getLongArray(get(path));</span>
+	}
+
+	public boolean pathContainsKey(String path, String key) throws PropaccessError {
+<span class="fc" id="L403">		return pathContainsKey(cachedPropaccess(path), key);</span>
+	}
+
+	public boolean pathContainsKey(Propaccess path, String key) throws PropaccessError {
+<span class="fc" id="L407">		JsonNode node = get(path);</span>
+<span class="pc bpc" id="L408" title="2 of 4 branches missed.">		if (node == null || !node.isObject()) {</span>
+<span class="nc" id="L409">			return false;</span>
+		}
+<span class="fc" id="L411">		ObjectNode on = (ObjectNode) node;</span>
+<span class="fc" id="L412">		return on.has(key);</span>
+	}
+
+	public List&lt;String&gt; getKeys(String path) throws PropaccessError {
+<span class="fc" id="L416">		return getKeys(cachedPropaccess(path));</span>
+	}
+
+	public List&lt;String&gt; getKeys(Propaccess path) throws PropaccessError {
+<span class="fc" id="L420">		JsonNode node = get(path);</span>
+<span class="pc bpc" id="L421" title="1 of 4 branches missed.">		if (node == null || !node.isObject()) {</span>
+<span class="fc" id="L422">			return null;</span>
+		}
+<span class="fc" id="L424">		List&lt;String&gt; list = new ArrayList&lt;&gt;();</span>
+<span class="fc" id="L425">		ObjectNode on = (ObjectNode) node;</span>
+<span class="fc" id="L426">		Iterator&lt;String&gt; iter = on.propertyNames().iterator();</span>
+<span class="fc bfc" id="L427" title="All 2 branches covered.">		while (iter.hasNext()) {</span>
+<span class="fc" id="L428">			list.add(iter.next());</span>
+		}
+<span class="fc" id="L430">		return list;</span>
+	}
+
+	public boolean isEmpty() {
+<span class="fc bfc" id="L434" title="All 2 branches covered.">		return !root.propertyNames().iterator().hasNext();</span>
+	}
+
+	public JVS remove(String path) throws PropaccessError {
+<span class="fc" id="L438">		set(cachedPropaccess(path), (Object) null);</span>
+<span class="fc" id="L439">		return this;</span>
+	}
+
+	public JVS remove(Propaccess path) throws PropaccessError {
+<span class="nc" id="L443">		set(path, (Object) null);</span>
+<span class="nc" id="L444">		return this;</span>
+	}
+
+	public String getStringRepresentation() {
+<span class="fc" id="L448">		return Json2StringMapper.threadedMapper.get().apply(root);</span>
+	}
+
+	public PropaccessIterator getPropertyIter() {
+<span class="nc" id="L452">		return new PropaccessIterator(root);</span>
+	}
+
+	public Properties getAsProperties() throws PropaccessError {
+<span class="nc" id="L456">		Properties props = new Properties();</span>
+<span class="nc" id="L457">		PropaccessIterator iter = getPropertyIter();</span>
+<span class="nc bnc" id="L458" title="All 2 branches missed.">		while (iter.hasNext()) {</span>
+<span class="nc" id="L459">			Propaccess acc = iter.next();</span>
+<span class="nc" id="L460">			String s = getString(acc);</span>
+<span class="nc" id="L461">			props.put(acc.toString(), s);</span>
+<span class="nc" id="L462">		}</span>
+<span class="nc" id="L463">		return props;</span>
+	}
+
+	public void write(BaseFile bf) throws IOException {
+<span class="nc" id="L467">		bf.writeJson(root);</span>
+<span class="nc" id="L468">	}</span>
+
+	public void resolveVariables(JVS master) throws PropaccessError {
+<span class="nc" id="L471">		JVSVariableResolver.resolveVariables(master, root);</span>
+<span class="nc" id="L472">	}</span>
+
+	public void addMap(Map&lt;String, String&gt; map) {
+<span class="nc" id="L475">		JVSUtils.convertMapToJVS(map, this);</span>
+<span class="nc" id="L476">	}</span>
+
+	public void merge(JVS overide) {
+<span class="fc" id="L479">		JVSMerger.merge(this.root, overide.root);</span>
+<span class="fc" id="L480">	}</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

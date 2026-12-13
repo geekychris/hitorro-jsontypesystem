@@ -1,0 +1,60 @@
+{
+  "$schema" : "https://json-schema.org/draft/2020-12/schema",
+  "$id" : "core_person.schema.json",
+  "title" : "person",
+  "x-hitorro-name" : "person",
+  "x-hitorro-super" : "sysobject",
+  "allOf" : [ {
+    "$ref" : "core_sysobject.schema.json"
+  }, {
+    "type" : "object",
+    "properties" : {
+      "first_name" : {
+        "$ref" : "core_string.schema.json"
+      },
+      "last_name" : {
+        "$ref" : "core_string.schema.json"
+      },
+      "full_name" : {
+        "$ref" : "core_string.schema.json",
+        "x-hitorro-dynamic" : {
+          "class" : "multivalue-merger",
+          "fields" : [ ".first_name", ".last_name" ]
+        }
+      },
+      "email" : {
+        "type" : "array",
+        "items" : {
+          "$ref" : "core_string.schema.json"
+        }
+      },
+      "phone" : {
+        "type" : "array",
+        "items" : {
+          "$ref" : "core_string.schema.json"
+        }
+      },
+      "birth_date" : {
+        "$ref" : "core_date.schema.json"
+      },
+      "biography" : {
+        "$ref" : "core_mls.schema.json"
+      },
+      "skills" : {
+        "type" : "array",
+        "items" : {
+          "$ref" : "core_string.schema.json"
+        }
+      },
+      "social_profiles" : {
+        "type" : "array",
+        "items" : {
+          "$ref" : "core_url.schema.json"
+        }
+      },
+      "profile_image" : {
+        "$ref" : "core_url.schema.json"
+      }
+    }
+  } ]
+}

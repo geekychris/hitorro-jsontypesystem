@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>FingerprintCollector.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">hitorro-jsontypesystem</a> &gt; <a href="index.source.html" class="el_package">com.hitorro.jsontypesystem.projections.plan</a> &gt; <span class="el_source">FingerprintCollector.java</span></div><h1>FingerprintCollector.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2006-2026 Chris Collins
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the &quot;Software&quot;), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all
+ * copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED &quot;AS IS&quot;, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
+ */
+package com.hitorro.jsontypesystem.projections.plan;
+
+import com.hitorro.util.json.JsonMappers;
+import tools.jackson.databind.JsonNode;
+
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
+
+/**
+ * Explicit output of the fingerprint kind. Uses the legacy {@code FingerprintAction} byte layout
+ * ({@code [4-byte BE path length][path][4-byte BE value length, -1 for absent][compact JSON value]})
+ * so a digest matches legacy whenever the feed order does. Fed in the plan's walk order, which for
+ * PLAN is declaration order.
+ */
+public final class FingerprintCollector {
+
+    private final MessageDigest digest;
+
+    public FingerprintCollector() {
+<span class="fc" id="L43">        this(&quot;SHA-256&quot;);</span>
+<span class="fc" id="L44">    }</span>
+
+<span class="fc" id="L46">    public FingerprintCollector(String algorithm) {</span>
+        try {
+<span class="fc" id="L48">            this.digest = MessageDigest.getInstance(algorithm);</span>
+<span class="nc" id="L49">        } catch (NoSuchAlgorithmException e) {</span>
+<span class="nc" id="L50">            throw new IllegalStateException(e);</span>
+<span class="fc" id="L51">        }</span>
+<span class="fc" id="L52">    }</span>
+
+    public void add(String path, JsonNode value) {
+<span class="fc" id="L55">        byte[] pathBytes = path.getBytes(StandardCharsets.UTF_8);</span>
+<span class="fc" id="L56">        writeInt(pathBytes.length);</span>
+<span class="fc" id="L57">        digest.update(pathBytes);</span>
+<span class="fc bfc" id="L58" title="All 4 branches covered.">        if (value == null || value.isNull()) {</span>
+<span class="fc" id="L59">            writeInt(-1);</span>
+        } else {
+<span class="fc" id="L61">            byte[] valBytes = JsonMappers.json().writeValueAsString(value).getBytes(StandardCharsets.UTF_8);</span>
+<span class="fc" id="L62">            writeInt(valBytes.length);</span>
+<span class="fc" id="L63">            digest.update(valBytes);</span>
+        }
+<span class="fc" id="L65">    }</span>
+
+    /** Finishes the digest; call once. */
+    public String hex() {
+<span class="fc" id="L69">        return HexFormat.of().formatHex(digest.digest());</span>
+    }
+
+    private void writeInt(int v) {
+<span class="fc" id="L73">        digest.update((byte) ((v &gt;&gt;&gt; 24) &amp; 0xff));</span>
+<span class="fc" id="L74">        digest.update((byte) ((v &gt;&gt;&gt; 16) &amp; 0xff));</span>
+<span class="fc" id="L75">        digest.update((byte) ((v &gt;&gt;&gt; 8) &amp; 0xff));</span>
+<span class="fc" id="L76">        digest.update((byte) (v &amp; 0xff));</span>
+<span class="fc" id="L77">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

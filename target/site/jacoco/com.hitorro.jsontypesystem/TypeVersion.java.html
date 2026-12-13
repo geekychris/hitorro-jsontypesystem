@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>TypeVersion.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">hitorro-jsontypesystem</a> &gt; <a href="index.source.html" class="el_package">com.hitorro.jsontypesystem</a> &gt; <span class="el_source">TypeVersion.java</span></div><h1>TypeVersion.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2006-2025 Chris Collins
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the &quot;Software&quot;), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all
+ * copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED &quot;AS IS&quot;, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
+ */
+package com.hitorro.jsontypesystem;
+
+import tools.jackson.databind.JsonNode;
+
+import java.util.List;
+import com.hitorro.util.json.JsonValues;
+
+/**
+ * Semantic versioning for type definitions.
+ * Types can include a {@code &quot;version&quot;: &quot;1.2.3&quot;} field.
+ * Provides version comparison, bump operations, and suggested bump level
+ * based on type diff analysis.
+ */
+<span class="fc" id="L35">public record TypeVersion(String name, String version) implements Comparable&lt;TypeVersion&gt; {</span>
+
+	private static final String DEFAULT_VERSION = &quot;1.0.0&quot;;
+
+	public static TypeVersion fromDefinition(JsonNode typeDef) {
+<span class="pc bpc" id="L40" title="1 of 2 branches missed.">		String name = typeDef.has(&quot;name&quot;) ? JsonValues.asText(typeDef.get(&quot;name&quot;)) : &quot;unknown&quot;;</span>
+<span class="fc bfc" id="L41" title="All 2 branches covered.">		String version = typeDef.has(&quot;version&quot;) ? JsonValues.asText(typeDef.get(&quot;version&quot;)) : DEFAULT_VERSION;</span>
+<span class="fc" id="L42">		return new TypeVersion(name, version);</span>
+	}
+
+<span class="fc" id="L45">	public int major() { return part(0); }</span>
+<span class="fc" id="L46">	public int minor() { return part(1); }</span>
+<span class="fc" id="L47">	public int patch() { return part(2); }</span>
+
+	private int part(int index) {
+<span class="fc" id="L50">		String[] parts = version.split(&quot;\\.&quot;);</span>
+<span class="pc bpc" id="L51" title="1 of 2 branches missed.">		return index &lt; parts.length ? Integer.parseInt(parts[index]) : 0;</span>
+	}
+
+	public TypeVersion bumpMajor() {
+<span class="fc" id="L55">		return new TypeVersion(name, (major() + 1) + &quot;.0.0&quot;);</span>
+	}
+
+	public TypeVersion bumpMinor() {
+<span class="fc" id="L59">		return new TypeVersion(name, major() + &quot;.&quot; + (minor() + 1) + &quot;.0&quot;);</span>
+	}
+
+	public TypeVersion bumpPatch() {
+<span class="fc" id="L63">		return new TypeVersion(name, major() + &quot;.&quot; + minor() + &quot;.&quot; + (patch() + 1));</span>
+	}
+
+	@Override
+	public int compareTo(TypeVersion other) {
+<span class="fc" id="L68">		int c = Integer.compare(major(), other.major());</span>
+<span class="fc bfc" id="L69" title="All 2 branches covered.">		if (c != 0) return c;</span>
+<span class="fc" id="L70">		c = Integer.compare(minor(), other.minor());</span>
+<span class="pc bpc" id="L71" title="1 of 2 branches missed.">		if (c != 0) return c;</span>
+<span class="fc" id="L72">		return Integer.compare(patch(), other.patch());</span>
+	}
+
+	/**
+	 * Suggest what version bump is needed based on changes between two type definitions.
+	 * - Removed fields → major (breaking change)
+	 * - Modified field type → major (breaking change)
+	 * - Added fields → minor (backward compatible addition)
+	 * - No changes → &quot;none&quot;
+	 */
+	public static final String suggestedBump(JsonNode oldDef, JsonNode newDef) {
+<span class="fc" id="L83">		List&lt;TypeDiff.Change&gt; changes = TypeDiff.diff(oldDef, newDef);</span>
+<span class="fc bfc" id="L84" title="All 2 branches covered.">		if (changes.isEmpty()) return &quot;none&quot;;</span>
+
+<span class="fc" id="L86">		boolean hasBreaking = changes.stream().anyMatch(c -&gt;</span>
+<span class="fc bfc" id="L87" title="All 2 branches covered.">				c.kind() == TypeDiff.ChangeKind.REMOVED ||</span>
+<span class="pc bpc" id="L88" title="5 of 6 branches missed.">						(c.kind() == TypeDiff.ChangeKind.MODIFIED &amp;&amp; c.detail() != null &amp;&amp; c.detail().contains(&quot;type:&quot;)));</span>
+
+<span class="fc bfc" id="L90" title="All 2 branches covered.">		return hasBreaking ? &quot;major&quot; : &quot;minor&quot;;</span>
+	}
+
+	@Override
+	public String toString() {
+<span class="nc" id="L95">		return name + &quot;@&quot; + version;</span>
+	}
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

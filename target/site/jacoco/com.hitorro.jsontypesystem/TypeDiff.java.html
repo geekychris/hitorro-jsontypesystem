@@ -1,0 +1,221 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>TypeDiff.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">hitorro-jsontypesystem</a> &gt; <a href="index.source.html" class="el_package">com.hitorro.jsontypesystem</a> &gt; <span class="el_source">TypeDiff.java</span></div><h1>TypeDiff.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2006-2025 Chris Collins
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the &quot;Software&quot;), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all
+ * copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED &quot;AS IS&quot;, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
+ */
+package com.hitorro.jsontypesystem;
+
+import tools.jackson.databind.JsonNode;
+
+import java.util.*;
+import com.hitorro.util.json.JsonValues;
+
+/**
+ * Diffs two type definitions and reports what changed.
+ * Can generate a Groovy migration script for the Data Mapper DSL.
+ */
+<span class="nc" id="L33">public class TypeDiff {</span>
+
+<span class="fc" id="L35">	public enum ChangeKind { ADDED, REMOVED, MODIFIED }</span>
+
+<span class="fc" id="L37">	public record Change(ChangeKind kind, String fieldName, String detail) {</span>
+		@Override
+		public String toString() {
+<span class="pc bpc" id="L40" title="1 of 2 branches missed.">			return String.format(&quot;[%s] %s%s&quot;, kind, fieldName, detail != null ? &quot; — &quot; + detail : &quot;&quot;);</span>
+		}
+	}
+
+	/**
+	 * Diff two type definitions (raw JsonNode).
+	 */
+	public static List&lt;Change&gt; diff(JsonNode oldDef, JsonNode newDef) {
+<span class="fc" id="L48">		var changes = new ArrayList&lt;Change&gt;();</span>
+
+<span class="fc" id="L50">		var oldFields = indexFields(oldDef);</span>
+<span class="fc" id="L51">		var newFields = indexFields(newDef);</span>
+
+		// Removed fields
+<span class="fc bfc" id="L54" title="All 2 branches covered.">		for (String name : oldFields.keySet()) {</span>
+<span class="fc bfc" id="L55" title="All 2 branches covered.">			if (!newFields.containsKey(name)) {</span>
+<span class="fc" id="L56">				changes.add(new Change(ChangeKind.REMOVED, name,</span>
+<span class="fc" id="L57">						&quot;type was &quot; + getFieldType(oldFields.get(name))));</span>
+			}
+<span class="fc" id="L59">		}</span>
+
+		// Added fields
+<span class="fc bfc" id="L62" title="All 2 branches covered.">		for (String name : newFields.keySet()) {</span>
+<span class="fc bfc" id="L63" title="All 2 branches covered.">			if (!oldFields.containsKey(name)) {</span>
+<span class="fc" id="L64">				changes.add(new Change(ChangeKind.ADDED, name,</span>
+<span class="fc" id="L65">						&quot;type &quot; + getFieldType(newFields.get(name))));</span>
+			}
+<span class="fc" id="L67">		}</span>
+
+		// Modified fields
+<span class="fc bfc" id="L70" title="All 2 branches covered.">		for (String name : oldFields.keySet()) {</span>
+<span class="fc bfc" id="L71" title="All 2 branches covered.">			if (newFields.containsKey(name)) {</span>
+<span class="fc" id="L72">				JsonNode oldField = oldFields.get(name);</span>
+<span class="fc" id="L73">				JsonNode newField = newFields.get(name);</span>
+<span class="fc" id="L74">				String detail = compareField(oldField, newField);</span>
+<span class="fc bfc" id="L75" title="All 2 branches covered.">				if (detail != null) {</span>
+<span class="fc" id="L76">					changes.add(new Change(ChangeKind.MODIFIED, name, detail));</span>
+				}
+			}
+<span class="fc" id="L79">		}</span>
+
+<span class="fc" id="L81">		return changes;</span>
+	}
+
+	/**
+	 * Produce a human-readable diff report.
+	 */
+	public static final String report(JsonNode oldDef, JsonNode newDef) {
+<span class="fc" id="L88">		var changes = diff(oldDef, newDef);</span>
+<span class="fc bfc" id="L89" title="All 2 branches covered.">		if (changes.isEmpty()) {</span>
+<span class="fc" id="L90">			return &quot;No changes between type definitions.&quot;;</span>
+		}
+<span class="pc bpc" id="L92" title="1 of 2 branches missed.">		String oldName = oldDef.has(&quot;name&quot;) ? JsonValues.asText(oldDef.get(&quot;name&quot;)) : &quot;old&quot;;</span>
+<span class="pc bpc" id="L93" title="1 of 2 branches missed.">		String newName = newDef.has(&quot;name&quot;) ? JsonValues.asText(newDef.get(&quot;name&quot;)) : &quot;new&quot;;</span>
+<span class="fc" id="L94">		var sb = new StringBuilder();</span>
+<span class="fc" id="L95">		sb.append(changes.size()).append(&quot; change(s) between '&quot;)</span>
+<span class="fc" id="L96">				.append(oldName).append(&quot;' and '&quot;).append(newName).append(&quot;':\n&quot;);</span>
+<span class="fc bfc" id="L97" title="All 2 branches covered.">		for (Change c : changes) {</span>
+<span class="fc" id="L98">			sb.append(&quot;  &quot;).append(c).append(&quot;\n&quot;);</span>
+<span class="fc" id="L99">		}</span>
+<span class="fc" id="L100">		return sb.toString();</span>
+	}
+
+	/**
+	 * Generate a Groovy Data Mapper migration script that transforms documents
+	 * from the old type to the new type.
+	 */
+	public static final String generateMigrationScript(JsonNode oldDef, JsonNode newDef) {
+<span class="fc" id="L108">		var changes = diff(oldDef, newDef);</span>
+<span class="pc bpc" id="L109" title="1 of 2 branches missed.">		String oldName = oldDef.has(&quot;name&quot;) ? JsonValues.asText(oldDef.get(&quot;name&quot;)) : &quot;old&quot;;</span>
+<span class="pc bpc" id="L110" title="1 of 2 branches missed.">		String newName = newDef.has(&quot;name&quot;) ? JsonValues.asText(newDef.get(&quot;name&quot;)) : &quot;new&quot;;</span>
+
+<span class="fc" id="L112">		var sb = new StringBuilder();</span>
+<span class="fc" id="L113">		sb.append(&quot;// Migration script: &quot;).append(oldName).append(&quot; → &quot;).append(newName).append(&quot;\n&quot;);</span>
+<span class="fc" id="L114">		sb.append(&quot;// Generated from TypeDiff\n\n&quot;);</span>
+<span class="fc" id="L115">		sb.append(&quot;copyAll()\n\n&quot;);</span>
+
+		// Handle removed fields
+<span class="fc" id="L118">		List&lt;Change&gt; removed = changes.stream()</span>
+<span class="fc bfc" id="L119" title="All 2 branches covered.">				.filter(c -&gt; c.kind() == ChangeKind.REMOVED).toList();</span>
+<span class="pc bpc" id="L120" title="1 of 2 branches missed.">		if (!removed.isEmpty()) {</span>
+<span class="fc" id="L121">			sb.append(&quot;// Remove fields no longer in the type\n&quot;);</span>
+<span class="fc bfc" id="L122" title="All 2 branches covered.">			for (Change c : removed) {</span>
+<span class="fc" id="L123">				sb.append(&quot;delete \&quot;target.&quot;).append(c.fieldName()).append(&quot;\&quot;\n&quot;);</span>
+<span class="fc" id="L124">			}</span>
+<span class="fc" id="L125">			sb.append(&quot;\n&quot;);</span>
+		}
+
+		// Handle added fields
+<span class="fc" id="L129">		List&lt;Change&gt; added = changes.stream()</span>
+<span class="fc bfc" id="L130" title="All 2 branches covered.">				.filter(c -&gt; c.kind() == ChangeKind.ADDED).toList();</span>
+<span class="pc bpc" id="L131" title="1 of 2 branches missed.">		if (!added.isEmpty()) {</span>
+<span class="fc" id="L132">			sb.append(&quot;// New fields — set defaults or generate values\n&quot;);</span>
+<span class="fc" id="L133">			var newFields = indexFields(newDef);</span>
+<span class="fc bfc" id="L134" title="All 2 branches covered.">			for (Change c : added) {</span>
+<span class="fc" id="L135">				JsonNode fieldDef = newFields.get(c.fieldName());</span>
+<span class="fc" id="L136">				String type = getFieldType(fieldDef);</span>
+<span class="pc bpc" id="L137" title="3 of 4 branches missed.">				boolean isVector = fieldDef.has(&quot;vector&quot;) &amp;&amp; JsonValues.asBoolean(fieldDef.get(&quot;vector&quot;));</span>
+<span class="pc bpc" id="L138" title="3 of 4 branches missed.">				boolean isDynamic = fieldDef.has(&quot;dynamic&quot;) &amp;&amp; !fieldDef.get(&quot;dynamic&quot;).isNull();</span>
+
+<span class="pc bpc" id="L140" title="1 of 2 branches missed.">				if (isDynamic) {</span>
+<span class="nc" id="L141">					sb.append(&quot;// &quot;).append(c.fieldName()).append(&quot; is dynamic (computed at enrichment)\n&quot;);</span>
+<span class="pc bpc" id="L142" title="1 of 2 branches missed.">				} else if (isVector) {</span>
+<span class="nc" id="L143">					sb.append(&quot;// set \&quot;target.&quot;).append(c.fieldName()).append(&quot;\&quot;, []  // vector of &quot;).append(type).append(&quot;\n&quot;);</span>
+				} else {
+<span class="fc" id="L145">					sb.append(generateDefaultSetter(c.fieldName(), type));</span>
+				}
+<span class="fc" id="L147">			}</span>
+<span class="fc" id="L148">			sb.append(&quot;\n&quot;);</span>
+		}
+
+		// Handle modified fields
+<span class="fc" id="L152">		List&lt;Change&gt; modified = changes.stream()</span>
+<span class="pc bpc" id="L153" title="1 of 2 branches missed.">				.filter(c -&gt; c.kind() == ChangeKind.MODIFIED).toList();</span>
+<span class="pc bpc" id="L154" title="1 of 2 branches missed.">		if (!modified.isEmpty()) {</span>
+<span class="nc" id="L155">			sb.append(&quot;// Modified fields — review and adjust as needed\n&quot;);</span>
+<span class="nc bnc" id="L156" title="All 2 branches missed.">			for (Change c : modified) {</span>
+<span class="nc" id="L157">				sb.append(&quot;// &quot;).append(c.fieldName()).append(&quot;: &quot;).append(c.detail()).append(&quot;\n&quot;);</span>
+<span class="nc" id="L158">			}</span>
+		}
+
+<span class="fc" id="L161">		return sb.toString();</span>
+	}
+
+	private static Map&lt;String, JsonNode&gt; indexFields(JsonNode typeDef) {
+<span class="fc" id="L165">		var map = new LinkedHashMap&lt;String, JsonNode&gt;();</span>
+<span class="pc bpc" id="L166" title="2 of 4 branches missed.">		if (typeDef.has(&quot;fields&quot;) &amp;&amp; typeDef.get(&quot;fields&quot;).isArray()) {</span>
+<span class="fc bfc" id="L167" title="All 2 branches covered.">			for (JsonNode f : typeDef.get(&quot;fields&quot;)) {</span>
+<span class="pc bpc" id="L168" title="1 of 2 branches missed.">				if (f.has(&quot;name&quot;)) {</span>
+<span class="fc" id="L169">					map.put(JsonValues.asText(f.get(&quot;name&quot;)), f);</span>
+				}
+<span class="fc" id="L171">			}</span>
+		}
+<span class="fc" id="L173">		return map;</span>
+	}
+
+	private static String getFieldType(JsonNode fieldDef) {
+<span class="pc bpc" id="L177" title="1 of 2 branches missed.">		return fieldDef.has(&quot;type&quot;) ? JsonValues.asText(fieldDef.get(&quot;type&quot;)) : &quot;unknown&quot;;</span>
+	}
+
+	private static String compareField(JsonNode oldField, JsonNode newField) {
+<span class="fc" id="L181">		var diffs = new ArrayList&lt;String&gt;();</span>
+
+<span class="fc" id="L183">		String oldType = getFieldType(oldField);</span>
+<span class="fc" id="L184">		String newType = getFieldType(newField);</span>
+<span class="fc bfc" id="L185" title="All 2 branches covered.">		if (!oldType.equals(newType)) {</span>
+<span class="fc" id="L186">			diffs.add(&quot;type: &quot; + oldType + &quot; → &quot; + newType);</span>
+		}
+
+<span class="pc bpc" id="L189" title="3 of 4 branches missed.">		boolean oldVector = oldField.has(&quot;vector&quot;) &amp;&amp; JsonValues.asBoolean(oldField.get(&quot;vector&quot;));</span>
+<span class="pc bpc" id="L190" title="1 of 4 branches missed.">		boolean newVector = newField.has(&quot;vector&quot;) &amp;&amp; JsonValues.asBoolean(newField.get(&quot;vector&quot;));</span>
+<span class="fc bfc" id="L191" title="All 2 branches covered.">		if (oldVector != newVector) {</span>
+<span class="fc" id="L192">			diffs.add(&quot;vector: &quot; + oldVector + &quot; → &quot; + newVector);</span>
+		}
+
+<span class="pc bpc" id="L195" title="3 of 4 branches missed.">		boolean oldI18n = oldField.has(&quot;i18n&quot;) &amp;&amp; JsonValues.asBoolean(oldField.get(&quot;i18n&quot;));</span>
+<span class="pc bpc" id="L196" title="3 of 4 branches missed.">		boolean newI18n = newField.has(&quot;i18n&quot;) &amp;&amp; JsonValues.asBoolean(newField.get(&quot;i18n&quot;));</span>
+<span class="pc bpc" id="L197" title="1 of 2 branches missed.">		if (oldI18n != newI18n) {</span>
+<span class="nc" id="L198">			diffs.add(&quot;i18n: &quot; + oldI18n + &quot; → &quot; + newI18n);</span>
+		}
+
+<span class="pc bpc" id="L201" title="3 of 4 branches missed.">		boolean oldDynamic = oldField.has(&quot;dynamic&quot;) &amp;&amp; !oldField.get(&quot;dynamic&quot;).isNull();</span>
+<span class="pc bpc" id="L202" title="3 of 4 branches missed.">		boolean newDynamic = newField.has(&quot;dynamic&quot;) &amp;&amp; !newField.get(&quot;dynamic&quot;).isNull();</span>
+<span class="pc bpc" id="L203" title="1 of 2 branches missed.">		if (oldDynamic != newDynamic) {</span>
+<span class="nc" id="L204">			diffs.add(&quot;dynamic: &quot; + oldDynamic + &quot; → &quot; + newDynamic);</span>
+		}
+
+<span class="fc bfc" id="L207" title="All 2 branches covered.">		return diffs.isEmpty() ? null : String.join(&quot;, &quot;, diffs);</span>
+	}
+
+	private static String generateDefaultSetter(String fieldName, String type) {
+<span class="pc bpc" id="L211" title="1 of 2 branches missed.">		String normalized = type.startsWith(&quot;core_&quot;) ? type.substring(5) : type;</span>
+<span class="pc bpc" id="L212" title="4 of 5 branches missed.">		return switch (normalized) {</span>
+<span class="nc" id="L213">			case &quot;string&quot; -&gt; &quot;set \&quot;target.&quot; + fieldName + &quot;\&quot;, \&quot;\&quot;\n&quot;;</span>
+<span class="fc" id="L214">			case &quot;long&quot;, &quot;int&quot; -&gt; &quot;set \&quot;target.&quot; + fieldName + &quot;\&quot;, 0\n&quot;;</span>
+<span class="nc" id="L215">			case &quot;boolean&quot; -&gt; &quot;set \&quot;target.&quot; + fieldName + &quot;\&quot;, false\n&quot;;</span>
+<span class="nc" id="L216">			case &quot;date&quot; -&gt; &quot;set \&quot;target.&quot; + fieldName + &quot;\&quot;, gen.date()\n&quot;;</span>
+<span class="nc" id="L217">			default -&gt; &quot;// set \&quot;target.&quot; + fieldName + &quot;\&quot;, null  // type: &quot; + type + &quot;\n&quot;;</span>
+		};
+	}
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

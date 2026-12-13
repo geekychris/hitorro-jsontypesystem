@@ -1,0 +1,21 @@
+{
+  "$schema" : "https://json-schema.org/draft/2020-12/schema",
+  "$id" : "core_dm_times.schema.json",
+  "title" : "dm_times",
+  "x-hitorro-name" : "dm_times",
+  "type" : "object",
+  "properties" : {
+    "created" : {
+      "$ref" : "core_date.schema.json",
+      "x-hitorro-groups" : [ "index" ]
+    },
+    "modified" : {
+      "$ref" : "core_date.schema.json",
+      "x-hitorro-groups" : [ "index" ]
+    },
+    "authored" : {
+      "$ref" : "core_date.schema.json",
+      "x-hitorro-groups" : [ "index" ]
+    }
+  }
+}

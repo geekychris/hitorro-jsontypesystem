@@ -1,0 +1,130 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>JVSVariableResolver.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">hitorro-jsontypesystem</a> &gt; <a href="index.source.html" class="el_package">com.hitorro.jsontypesystem</a> &gt; <span class="el_source">JVSVariableResolver.java</span></div><h1>JVSVariableResolver.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2006-2025 Chris Collins
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the &quot;Software&quot;), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all
+ * copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED &quot;AS IS&quot;, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
+ */
+package com.hitorro.jsontypesystem;
+
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.JsonNodeFactory;
+import tools.jackson.databind.node.ObjectNode;
+import com.hitorro.util.core.Log;
+import com.hitorro.util.json.JSONUtil;
+import com.hitorro.util.json.keys.propaccess.PropaccessError;
+import tools.jackson.databind.node.StringNode;
+import com.hitorro.util.json.JsonValues;
+
+<span class="nc" id="L34">public class JVSVariableResolver {</span>
+
+	public static JsonNode resolveVariableAux(StringNode e, JVS master) throws PropaccessError {
+<span class="fc" id="L37">		String value = JsonValues.textValue(e);</span>
+<span class="fc" id="L38">		JsonNode n = resolveTextVariableAux(value, master, null);</span>
+<span class="fc bfc" id="L39" title="All 2 branches covered.">		if (n == null) {</span>
+<span class="fc" id="L40">			return e;</span>
+		}
+<span class="fc" id="L42">		return n;</span>
+	}
+
+	/**
+	 * Resolve a string that contains a HiTorro variable
+	 */
+	public static JsonNode resolveTextVariableAux(String value, JVS master, JVS overide) throws PropaccessError {
+<span class="fc" id="L49">		StringBuilder builder = new StringBuilder();</span>
+
+<span class="fc bfc" id="L51" title="All 2 branches covered.">		if (value == null) {</span>
+<span class="fc" id="L52">			Log.util.error(&quot;Not given a value to resolve&quot;);</span>
+<span class="fc" id="L53">			return null;</span>
+		}
+<span class="fc" id="L55">		int index = value.indexOf(JVS.VariableStart);</span>
+<span class="fc bfc" id="L56" title="All 2 branches covered.">		if (index == -1) {</span>
+<span class="fc" id="L57">			return null;</span>
+		}
+<span class="fc" id="L59">		int lastPos = 0;</span>
+<span class="fc" id="L60">		int endIndex = 0;</span>
+<span class="fc bfc" id="L61" title="All 2 branches covered.">		while (index != -1) {</span>
+<span class="fc" id="L62">			builder.append(value, lastPos, index);</span>
+<span class="fc" id="L63">			endIndex = value.indexOf(JVS.VariableEnd, index + 1);</span>
+<span class="pc bpc" id="L64" title="1 of 2 branches missed.">			if (endIndex == -1) {</span>
+<span class="nc" id="L65">				break;</span>
+			} else {
+<span class="fc" id="L67">				String variable = value.substring(index + 2, endIndex).toLowerCase();</span>
+
+				String substValue;
+
+<span class="fc" id="L71">				JsonNode res = null;</span>
+<span class="fc bfc" id="L72" title="All 2 branches covered.">				if (overide != null) {</span>
+<span class="fc" id="L73">					res = overide.get(variable);</span>
+				}
+<span class="fc bfc" id="L75" title="All 2 branches covered.">				if (res == null) {</span>
+<span class="fc" id="L76">					res = master.get(variable);</span>
+				}
+<span class="fc bfc" id="L78" title="All 2 branches covered.">				if (res != null) {</span>
+<span class="fc bfc" id="L79" title="All 2 branches covered.">					if (!res.isString()) {</span>
+<span class="fc" id="L80">						return res;</span>
+					}
+<span class="fc" id="L82">					substValue = JsonValues.textValue(res);</span>
+<span class="fc" id="L83">					builder.append(substValue);</span>
+				}
+<span class="fc" id="L85">				lastPos = endIndex + 1;</span>
+<span class="fc" id="L86">				index = value.indexOf(JVS.VariableStart, lastPos + 1);</span>
+<span class="fc" id="L87">			}</span>
+		}
+		// append tail
+<span class="fc" id="L90">		builder.append(value.substring(lastPos));</span>
+<span class="fc" id="L91">		String txt = builder.toString();</span>
+<span class="fc" id="L92">		return JsonNodeFactory.instance.stringNode(txt);</span>
+	}
+
+	public static void resolveVariables(JVS master, JsonNode node) throws PropaccessError {
+<span class="fc bfc" id="L96" title="All 2 branches covered.">		if (node.isObject()) {</span>
+<span class="fc" id="L97">			ObjectNode on = (ObjectNode) node;</span>
+
+<span class="fc" id="L99">			String keys[] = new String[on.size()];</span>
+<span class="fc" id="L100">			JsonNode val[] = new JsonNode[on.size()];</span>
+<span class="fc" id="L101">			JSONUtil.populateKeyValue(on, keys, val);</span>
+<span class="fc" id="L102">			int size = keys.length;</span>
+<span class="fc bfc" id="L103" title="All 2 branches covered.">			for (int i = 0; i &lt; size; i++) {</span>
+<span class="pc bpc" id="L104" title="1 of 4 branches missed.">				if (val[i].isObject() || val[i].isArray()) {</span>
+<span class="fc" id="L105">					resolveVariables(master, val[i]);</span>
+<span class="pc bpc" id="L106" title="1 of 2 branches missed.">				} else if (val[i].isString()) {</span>
+<span class="fc" id="L107">					JsonNode res = resolveVariableAux((StringNode) val[i], master);</span>
+<span class="pc bpc" id="L108" title="1 of 2 branches missed.">					if (val[i] != res) {</span>
+<span class="fc" id="L109">						on.set(keys[i], res);</span>
+					}
+				}
+			}
+<span class="pc bpc" id="L113" title="1 of 2 branches missed.">		} else if (node.isArray()) {</span>
+<span class="fc" id="L114">			ArrayNode ar = (ArrayNode) node;</span>
+<span class="fc" id="L115">			int size = ar.size();</span>
+<span class="fc bfc" id="L116" title="All 2 branches covered.">			for (int i = 0; i &lt; size; i++) {</span>
+<span class="fc" id="L117">				JsonNode e = ar.get(i);</span>
+<span class="pc bpc" id="L118" title="1 of 2 branches missed.">				if (e.isString()) {</span>
+<span class="fc" id="L119">					JsonNode res = resolveVariableAux((StringNode) e, master);</span>
+<span class="fc bfc" id="L120" title="All 2 branches covered.">					if (e != res) {</span>
+<span class="fc" id="L121">						ar.set(i, res);</span>
+					}
+<span class="pc bnc" id="L123" title="All 4 branches missed.">				} else if (e.isArray() || e.isObject()) {</span>
+<span class="nc" id="L124">					resolveVariables(master, e);</span>
+				}
+			}
+		}
+<span class="fc" id="L128">	}</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

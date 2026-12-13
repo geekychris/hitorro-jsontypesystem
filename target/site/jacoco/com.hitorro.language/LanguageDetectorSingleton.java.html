@@ -1,0 +1,108 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>LanguageDetectorSingleton.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">hitorro-jsontypesystem</a> &gt; <a href="index.source.html" class="el_package">com.hitorro.language</a> &gt; <span class="el_source">LanguageDetectorSingleton.java</span></div><h1>LanguageDetectorSingleton.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2006-2026 Chris Collins
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the &quot;Software&quot;), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all
+ * copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED &quot;AS IS&quot;, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
+ */
+package com.hitorro.language;
+
+import com.hitorro.util.core.Log;
+import opennlp.tools.langdetect.LanguageDetectorME;
+import opennlp.tools.langdetect.LanguageDetectorModel;
+
+import java.io.File;
+import java.io.IOException;
+import java.util.concurrent.atomic.AtomicReference;
+
+/**
+ * Lazy loader for OpenNLP's {@link LanguageDetectorME} model. Unlike other model singletons
+ * in this package, language detection is a single global model (not keyed on language), so
+ * this class exposes a simple {@link #get()} that returns a detector or {@code null} if the
+ * model file is missing.
+ *
+ * &lt;p&gt;Model file: {@code langdetect-183.bin} under {@link IsoLanguage#OpenNLPRootPath} (default
+ * {@code ${ht_bin}/data/opennlpmodels1.5/}). The Apache OpenNLP project publishes this file at
+ * &lt;a href=&quot;https://opennlp.apache.org/models.html&quot;&gt;opennlp.apache.org/models&lt;/a&gt; — download and
+ * drop it into the model directory to enable detection. Callers should tolerate {@code null}
+ * (no model → skip detection and let downstream mappers fall back to their default language).
+ */
+public final class LanguageDetectorSingleton {
+
+    /** Canonical OpenNLP language-detection model filename. */
+    public static final String MODEL_FILENAME = &quot;langdetect-183.bin&quot;;
+
+<span class="fc" id="L49">    private static final AtomicReference&lt;LanguageDetectorME&gt; CACHED = new AtomicReference&lt;&gt;();</span>
+<span class="fc" id="L50">    private static volatile boolean loadAttempted = false;</span>
+
+    private LanguageDetectorSingleton() {}
+
+    /**
+     * Returns a shared detector instance, or {@code null} if the model file is not present.
+     * Load is attempted at most once per JVM — a missing model is logged once at INFO level
+     * (not repeated on every call) and subsequent calls short-circuit to {@code null}.
+     */
+    public static LanguageDetectorME get() {
+<span class="fc" id="L60">        LanguageDetectorME existing = CACHED.get();</span>
+<span class="pc bpc" id="L61" title="1 of 2 branches missed.">        if (existing != null) return existing;</span>
+<span class="pc bpc" id="L62" title="1 of 2 branches missed.">        if (loadAttempted) return null;</span>
+<span class="fc" id="L63">        synchronized (LanguageDetectorSingleton.class) {</span>
+<span class="pc bpc" id="L64" title="1 of 2 branches missed.">            if (loadAttempted) return CACHED.get();</span>
+<span class="fc" id="L65">            loadAttempted = true;</span>
+<span class="fc" id="L66">            LanguageDetectorME loaded = tryLoad();</span>
+<span class="pc bpc" id="L67" title="1 of 2 branches missed.">            if (loaded != null) CACHED.set(loaded);</span>
+<span class="fc" id="L68">            return loaded;</span>
+        }
+    }
+
+    private static LanguageDetectorME tryLoad() {
+        try {
+<span class="fc" id="L74">            File root = IsoLanguage.OpenNLPRootPath.apply();</span>
+<span class="pc bpc" id="L75" title="1 of 2 branches missed.">            if (root == null) return null; // env not configured — treat as no model</span>
+<span class="fc" id="L76">            File modelFile = new File(root, MODEL_FILENAME);</span>
+<span class="pc bpc" id="L77" title="1 of 2 branches missed.">            if (!modelFile.exists()) {</span>
+<span class="fc" id="L78">                Log.type.info(&quot;Language detection disabled — model file not found at %s. &quot; +</span>
+                        &quot;Download %s from opennlp.apache.org and place it in the model directory &quot; +
+<span class="fc" id="L80">                        &quot;to enable detection.&quot;, modelFile.getAbsolutePath(), MODEL_FILENAME);</span>
+<span class="fc" id="L81">                return null;</span>
+            }
+<span class="nc" id="L83">            LanguageDetectorModel model = new LanguageDetectorModel(modelFile);</span>
+<span class="nc" id="L84">            return new LanguageDetectorME(model);</span>
+<span class="nc" id="L85">        } catch (IOException | RuntimeException e) {</span>
+            // Includes NPEs / missing-env / missing-config failures — all mean &quot;no detector&quot;.
+<span class="nc" id="L87">            Log.type.info(&quot;Language detection unavailable: %s&quot;, e.getMessage());</span>
+<span class="nc" id="L88">            return null;</span>
+        }
+    }
+
+    /** Reset for tests. Package-private on purpose — production code should never call this. */
+    static void resetForTests() {
+<span class="nc" id="L94">        synchronized (LanguageDetectorSingleton.class) {</span>
+<span class="nc" id="L95">            CACHED.set(null);</span>
+<span class="nc" id="L96">            loadAttempted = false;</span>
+<span class="nc" id="L97">        }</span>
+<span class="nc" id="L98">    }</span>
+
+    /** Package-private test hook — inject a preloaded detector without touching the file system. */
+    static void setForTests(LanguageDetectorME detector) {
+<span class="nc" id="L102">        synchronized (LanguageDetectorSingleton.class) {</span>
+<span class="nc" id="L103">            CACHED.set(detector);</span>
+<span class="nc" id="L104">            loadAttempted = true;</span>
+<span class="nc" id="L105">        }</span>
+<span class="nc" id="L106">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

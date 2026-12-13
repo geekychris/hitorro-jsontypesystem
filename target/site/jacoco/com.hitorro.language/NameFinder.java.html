@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>NameFinder.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">hitorro-jsontypesystem</a> &gt; <a href="index.source.html" class="el_package">com.hitorro.language</a> &gt; <span class="el_source">NameFinder.java</span></div><h1>NameFinder.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2006-2025 Chris Collins
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the &quot;Software&quot;), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all
+ * copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED &quot;AS IS&quot;, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
+ */
+package com.hitorro.language;
+
+import com.hitorro.util.core.ArrayUtil;
+import com.hitorro.util.core.Console;
+import gnu.trove.map.hash.TObjectLongHashMap;
+import opennlp.tools.namefind.NameFinderME;
+import opennlp.tools.util.Span;
+
+
+public class NameFinder {
+	private final NameFinderME nameFinder;
+	private String[] toks;
+
+<span class="nc" id="L35">	NameFinder(NameFinderME nameFinder) {</span>
+<span class="nc" id="L36">		this.nameFinder = nameFinder;</span>
+<span class="nc" id="L37">	}</span>
+
+	public void setToks(String[] toks) {
+<span class="nc" id="L40">		this.toks = toks;</span>
+<span class="nc" id="L41">	}</span>
+
+	public Span[] getSpans() {
+<span class="nc bnc" id="L44" title="All 2 branches missed.">		if (toks == null) {</span>
+<span class="nc" id="L45">			Console.println();</span>
+		}
+<span class="nc" id="L47">		return nameFinder.find(toks);</span>
+	}
+
+	public String[] getNames() {
+<span class="nc" id="L51">		StringBuilder sb = new StringBuilder();</span>
+<span class="nc" id="L52">		Span[] spans = getSpans();</span>
+<span class="nc bnc" id="L53" title="All 2 branches missed.">		if (ArrayUtil.nullOrEmpty(spans)) {</span>
+<span class="nc" id="L54">			return null;</span>
+		}
+<span class="nc" id="L56">		String[] s = new String[spans.length];</span>
+<span class="nc bnc" id="L57" title="All 2 branches missed.">		for (int i = 0; i &lt; spans.length; i++) {</span>
+<span class="nc" id="L58">			sb.setLength(0);</span>
+<span class="nc bnc" id="L59" title="All 2 branches missed.">			for (int j = spans[i].getStart(); j &lt; spans[i].getEnd(); j++) {</span>
+<span class="nc bnc" id="L60" title="All 2 branches missed.">				if (sb.length() != 0) {</span>
+<span class="nc" id="L61">					sb.append(&quot; &quot;);</span>
+				}
+<span class="nc" id="L63">				sb.append(toks[j]);</span>
+<span class="nc" id="L64">				s[i] = sb.toString();</span>
+			}
+		}
+<span class="nc" id="L67">		return s;</span>
+	}
+
+	/**
+	 * put names to a set, capturing the frequency of occurences.
+	 *
+	 * @param set
+	 * @return
+	 */
+	public int getNames(TObjectLongHashMap&lt;String&gt; set) {
+<span class="nc" id="L77">		StringBuilder sb = new StringBuilder();</span>
+<span class="nc" id="L78">		Span[] spans = getSpans();</span>
+
+<span class="nc bnc" id="L80" title="All 2 branches missed.">		if (ArrayUtil.nullOrEmpty(spans)) {</span>
+<span class="nc" id="L81">			return 0;</span>
+		}
+<span class="nc" id="L83">		int counter = 0;</span>
+<span class="nc bnc" id="L84" title="All 2 branches missed.">		for (int i = 0; i &lt; spans.length; i++) {</span>
+<span class="nc" id="L85">			sb.setLength(0);</span>
+<span class="nc bnc" id="L86" title="All 2 branches missed.">			for (int j = spans[i].getStart(); j &lt; spans[i].getEnd(); j++) {</span>
+<span class="nc bnc" id="L87" title="All 2 branches missed.">				if (sb.length() != 0) {</span>
+<span class="nc" id="L88">					sb.append(&quot; &quot;);</span>
+				}
+<span class="nc" id="L90">				sb.append(toks[j]);</span>
+<span class="nc" id="L91">				counter++;</span>
+<span class="nc" id="L92">				String name = sb.toString();</span>
+<span class="nc bnc" id="L93" title="All 2 branches missed.">				if (set.contains(name)) {</span>
+<span class="nc" id="L94">					set.increment(name);</span>
+				} else {
+<span class="nc" id="L96">					set.put(name, 1);</span>
+				}
+			}
+		}
+<span class="nc" id="L100">		return counter;</span>
+	}
+
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

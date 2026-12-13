@@ -1,0 +1,228 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ProjectionRunner.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">hitorro-jsontypesystem</a> &gt; <a href="index.source.html" class="el_package">com.hitorro.jsontypesystem.projections.plan</a> &gt; <span class="el_source">ProjectionRunner.java</span></div><h1>ProjectionRunner.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2006-2026 Chris Collins
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the &quot;Software&quot;), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all
+ * copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED &quot;AS IS&quot;, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
+ */
+package com.hitorro.jsontypesystem.projections.plan;
+
+import com.hitorro.jsontypesystem.BaseT;
+import com.hitorro.jsontypesystem.Group;
+import com.hitorro.jsontypesystem.JVS;
+import com.hitorro.jsontypesystem.Type;
+import com.hitorro.jsontypesystem.executors.ExecutionBuilder;
+import com.hitorro.util.json.keys.propaccess.Propaccess;
+import com.hitorro.util.json.keys.propaccess.PropaccessError;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+import java.util.WeakHashMap;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Predicate;
+
+/**
+ * The explicit entry point of the PLAN engine: {@code run} one kind or {@code runFused} several in
+ * one walk over a type. It does not look at {@code hitorro.projection.engine}; callers that keep a
+ * legacy signature decide on the flag and call this. Plans are compiled with
+ * {@code Type.visitDeclarationOrder} (or {@code visit} for a {@link WalkOrder#LEGACY} kind) into the
+ * runner's own cache, keyed by kinds, tag selection and type, so they never mix with
+ * {@code Type.getExecBuilderCache} entries.
+ *
+ * &lt;p&gt;Without {@code PlanOutputs.editSource(..)} the run reads a private snapshot of the source and
+ * the caller's document is left byte-identical. Fused kinds share the walk's {@link ValueCache}
+ * and run at each node in request order; a fused request takes one tag selection for all kinds.&lt;/p&gt;
+ */
+public final class ProjectionRunner {
+
+<span class="fc" id="L54">    private record PlanKey(List&lt;PlanKind&gt; kinds, String tags, WalkOrder order) {</span>
+    }
+
+    /** Keyed by the kind instances (a record: its components, lambdas by identity), so a redefined kind never reuses a stale plan. */
+<span class="fc" id="L58">    private static final Map&lt;PlanKey, Map&lt;Type, ExecutionBuilder&gt;&gt; PLANS = new ConcurrentHashMap&lt;&gt;();</span>
+
+    private ProjectionRunner() {
+    }
+
+    /** One kind, by registered name, with the kind's default tag selection. */
+    public static ProjectionResult run(String kind, JVS source, PlanOutputs outputs) {
+<span class="fc" id="L65">        return run(kind, source, outputs, null);</span>
+    }
+
+    public static ProjectionResult run(String kind, JVS source, PlanOutputs outputs, TagSelection tags) {
+<span class="fc" id="L69">        return runFused(List.of(kind), source, outputs, tags);</span>
+    }
+
+    /** As {@link #run(String, JVS, PlanOutputs, TagSelection)} for a document whose type is not set on the JVS. */
+    public static ProjectionResult run(String kind, Type type, JVS source, PlanOutputs outputs, TagSelection tags) {
+<span class="fc" id="L74">        return runFused(List.of(kind), type, source, outputs, tags);</span>
+    }
+
+    public static ProjectionResult runFused(List&lt;String&gt; kinds, Type type, JVS source, PlanOutputs outputs,
+                                            TagSelection tags) {
+<span class="fc" id="L79">        List&lt;PlanKind&gt; resolved = new ArrayList&lt;&gt;();</span>
+<span class="fc bfc" id="L80" title="All 2 branches covered.">        for (String k : kinds) {</span>
+<span class="fc" id="L81">            resolved.add(ProjectionKindRegistry.requirePlanKind(k));</span>
+<span class="fc" id="L82">        }</span>
+<span class="fc" id="L83">        return runKinds(resolved, type, source, outputs, tags);</span>
+    }
+
+    /** Several kinds, by registered name, in one walk. {@code tags} null: the kinds must agree on their default. */
+    public static ProjectionResult runFused(List&lt;String&gt; kinds, JVS source, PlanOutputs outputs, TagSelection tags) {
+<span class="fc" id="L88">        List&lt;PlanKind&gt; resolved = new ArrayList&lt;&gt;();</span>
+<span class="fc bfc" id="L89" title="All 2 branches covered.">        for (String k : kinds) {</span>
+<span class="fc" id="L90">            resolved.add(ProjectionKindRegistry.requirePlanKind(k));</span>
+<span class="fc" id="L91">        }</span>
+<span class="fc" id="L92">        return runKinds(resolved, source, outputs, tags);</span>
+    }
+
+    /** Several kinds (registered or not) in one walk. */
+    public static ProjectionResult runKinds(List&lt;PlanKind&gt; kinds, JVS source, PlanOutputs outputs, TagSelection tags) {
+<span class="fc" id="L97">        Type type = source.getType();</span>
+<span class="fc bfc" id="L98" title="All 2 branches covered.">        if (type == null) {</span>
+<span class="fc" id="L99">            throw new IllegalArgumentException(&quot;source has no type; set one before projecting&quot;);</span>
+        }
+<span class="fc" id="L101">        return runKinds(kinds, type, source, outputs, tags);</span>
+    }
+
+    public static ProjectionResult runKinds(List&lt;PlanKind&gt; kinds, Type type, JVS source, PlanOutputs outputs,
+                                            TagSelection tags) {
+<span class="pc bpc" id="L106" title="1 of 2 branches missed.">        if (kinds.isEmpty()) {</span>
+<span class="nc" id="L107">            throw new IllegalArgumentException(&quot;no kinds requested&quot;);</span>
+        }
+<span class="fc" id="L109">        TagSelection selection = selection(kinds, tags);</span>
+<span class="fc bfc" id="L110" title="All 2 branches covered.">        for (PlanKind k : kinds) {</span>
+<span class="fc" id="L111">            var missing = outputs.missing(k.requires());</span>
+<span class="fc bfc" id="L112" title="All 2 branches covered.">            if (!missing.isEmpty()) {</span>
+<span class="fc" id="L113">                throw new IllegalArgumentException(&quot;projection '&quot; + k.name() + &quot;' needs outputs &quot; + missing);</span>
+            }
+<span class="fc" id="L115">        }</span>
+<span class="fc" id="L116">        ExecutionBuilder plan = planFor(kinds, type, selection);</span>
+<span class="fc" id="L117">        ProjectionResult result = outputs.result();</span>
+<span class="fc" id="L118">        kinds.forEach(k -&gt; result.kind(k.name()));</span>
+<span class="fc" id="L119">        PlanProjectionContext ctx = new PlanProjectionContext(source, outputs);</span>
+
+<span class="fc" id="L121">        RuntimeException pending = null;</span>
+        try {
+<span class="fc" id="L123">            plan.getExecutor().project(ctx);</span>
+<span class="fc" id="L124">        } catch (ProjectionFailedException e) {</span>
+<span class="fc" id="L125">            pending = e;</span>
+<span class="nc" id="L126">        } catch (PropaccessError e) {</span>
+<span class="nc" id="L127">            pending = structural(kinds, result, e);</span>
+<span class="nc" id="L128">        } catch (RuntimeException e) {</span>
+<span class="nc" id="L129">            result.fail(&quot;walk&quot;, &quot;&quot;, String.valueOf(e));</span>
+<span class="nc" id="L130">            pending = e;</span>
+<span class="pc" id="L131">        }</span>
+<span class="fc bfc" id="L132" title="All 2 branches covered.">        boolean walkFailed = pending != null;</span>
+<span class="fc bfc" id="L133" title="All 2 branches covered.">        for (PlanKind k : kinds) {</span>
+<span class="fc bfc" id="L134" title="All 2 branches covered.">            if (k.finisher() != null) {</span>
+                try {
+<span class="fc" id="L136">                    k.finisher().accept(ctx, walkFailed);</span>
+<span class="fc" id="L137">                } catch (RuntimeException e) {</span>
+<span class="pc bpc" id="L138" title="1 of 2 branches missed.">                    if (pending == null) {</span>
+<span class="fc" id="L139">                        pending = e;</span>
+                    } else {
+<span class="nc" id="L141">                        pending.addSuppressed(e);</span>
+                    }
+<span class="fc" id="L143">                }</span>
+            }
+<span class="fc" id="L145">        }</span>
+<span class="fc bfc" id="L146" title="All 2 branches covered.">        if (pending != null) {</span>
+<span class="fc" id="L147">            throw pending;</span>
+        }
+<span class="fc" id="L149">        return result;</span>
+    }
+
+    private static RuntimeException structural(List&lt;PlanKind&gt; kinds, ProjectionResult result, PropaccessError e) {
+<span class="nc bnc" id="L153" title="All 2 branches missed.">        boolean strict = kinds.stream().anyMatch(k -&gt; k.errorPolicy() != ErrorPolicy.SKIP);</span>
+<span class="nc bnc" id="L154" title="All 2 branches missed.">        if (strict) {</span>
+<span class="nc" id="L155">            result.fail(&quot;walk&quot;, &quot;&quot;, e.getMessage());</span>
+<span class="nc" id="L156">            return new ProjectionFailedException(&quot;document could not be walked: &quot; + e.getMessage(), e, result);</span>
+        }
+<span class="nc" id="L158">        result.skip(&quot;walk&quot;, &quot;&quot;, e.getMessage());</span>
+<span class="nc" id="L159">        return null;</span>
+    }
+
+    private static TagSelection selection(List&lt;PlanKind&gt; kinds, TagSelection tags) {
+<span class="fc bfc" id="L163" title="All 2 branches covered.">        if (tags != null) {</span>
+<span class="fc" id="L164">            return tags;</span>
+        }
+<span class="fc" id="L166">        TagSelection first = kinds.get(0).defaultTags();</span>
+<span class="fc bfc" id="L167" title="All 2 branches covered.">        for (PlanKind k : kinds) {</span>
+<span class="fc bfc" id="L168" title="All 2 branches covered.">            if (!k.defaultTags().cacheKeySuffix().equals(first.cacheKeySuffix())) {</span>
+<span class="fc" id="L169">                throw new IllegalArgumentException(&quot;kinds &quot; + kinds.stream().map(PlanKind::name).toList()</span>
+                        + &quot; have different default tag selections; pass one explicitly&quot;);
+            }
+<span class="fc" id="L172">        }</span>
+<span class="fc" id="L173">        return first;</span>
+    }
+
+    /** The compiled, cached plan for these kinds, selection and type. */
+    public static ExecutionBuilder planFor(List&lt;PlanKind&gt; kinds, Type type, TagSelection tags) {
+<span class="fc" id="L178">        WalkOrder order = kinds.get(0).walkOrder();</span>
+<span class="fc bfc" id="L179" title="All 2 branches covered.">        for (PlanKind k : kinds) {</span>
+<span class="fc bfc" id="L180" title="All 2 branches covered.">            if (k.walkOrder() != order) {</span>
+<span class="fc" id="L181">                throw new IllegalArgumentException(&quot;kinds with different walk orders cannot share a walk: &quot;</span>
+<span class="fc" id="L182">                        + kinds.stream().map(PlanKind::name).toList());</span>
+            }
+<span class="fc" id="L184">        }</span>
+<span class="fc" id="L185">        Map&lt;Type, ExecutionBuilder&gt; perType = PLANS.computeIfAbsent(</span>
+<span class="fc" id="L186">                new PlanKey(List.copyOf(kinds), tags.cacheKeySuffix(), order),</span>
+<span class="fc" id="L187">                k -&gt; Collections.synchronizedMap(new WeakHashMap&lt;&gt;()));</span>
+<span class="fc" id="L188">        synchronized (perType) {</span>
+<span class="fc" id="L189">            ExecutionBuilder plan = perType.get(type);</span>
+<span class="fc bfc" id="L190" title="All 2 branches covered.">            if (plan == null) {</span>
+<span class="fc" id="L191">                plan = compile(kinds, type, tags, order);</span>
+<span class="fc" id="L192">                perType.put(type, plan);</span>
+            }
+<span class="fc" id="L194">            return plan;</span>
+        }
+    }
+
+    @SuppressWarnings(&quot;unchecked&quot;)
+    private static ExecutionBuilder compile(List&lt;PlanKind&gt; kinds, Type type, TagSelection tags, WalkOrder order) {
+<span class="fc" id="L200">        Predicate&lt;BaseT&gt; selected = b -&gt; {</span>
+<span class="pc bpc" id="L201" title="1 of 2 branches missed.">            if (!(b instanceof Group)) {</span>
+<span class="nc" id="L202">                return false;</span>
+            }
+<span class="fc bfc" id="L204" title="All 2 branches covered.">            for (PlanKind k : kinds) {</span>
+<span class="fc bfc" id="L205" title="All 2 branches covered.">                if (k.groupSelector().test(b)) {</span>
+<span class="fc" id="L206">                    return true;</span>
+                }
+<span class="fc" id="L208">            }</span>
+<span class="fc" id="L209">            return false;</span>
+        };
+<span class="fc" id="L211">        Predicate&lt;BaseT&gt; filter = selected.and(tags.predicate());</span>
+<span class="fc" id="L212">        ExecutionBuilder builder = new ExecutionBuilder(new PlanExecutorFactory(kinds));</span>
+<span class="fc" id="L213">        Propaccess path = new Propaccess(&quot;&quot;);</span>
+<span class="pc bpc" id="L214" title="1 of 2 branches missed.">        if (order == WalkOrder.DECLARATION) {</span>
+<span class="fc" id="L215">            type.visitDeclarationOrder(builder, filter, path);</span>
+        } else {
+<span class="nc" id="L217">            type.visit(builder, filter, path);</span>
+        }
+<span class="fc" id="L219">        builder.finalizeNode();</span>
+<span class="fc" id="L220">        return builder;</span>
+    }
+
+    /** Number of distinct plan caches (kinds + selection + order); for tests. */
+    public static int planCacheCount() {
+<span class="nc" id="L225">        return PLANS.size();</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

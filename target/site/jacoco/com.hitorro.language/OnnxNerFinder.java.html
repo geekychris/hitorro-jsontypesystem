@@ -1,0 +1,281 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>OnnxNerFinder.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">hitorro-jsontypesystem</a> &gt; <a href="index.source.html" class="el_package">com.hitorro.language</a> &gt; <span class="el_source">OnnxNerFinder.java</span></div><h1>OnnxNerFinder.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2006-2025 Chris Collins
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the &quot;Software&quot;), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all
+ * copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED &quot;AS IS&quot;, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
+ */
+package com.hitorro.language;
+
+import ai.djl.huggingface.tokenizers.Encoding;
+import ai.djl.huggingface.tokenizers.HuggingFaceTokenizer;
+import ai.onnxruntime.OnnxTensor;
+import ai.onnxruntime.OrtEnvironment;
+import ai.onnxruntime.OrtSession;
+import tools.jackson.databind.JsonNode;
+import com.hitorro.util.core.Env;
+import com.hitorro.util.core.Log;
+import com.hitorro.util.json.String2JsonMapper;
+import opennlp.tools.util.Span;
+
+import java.io.*;
+import java.nio.LongBuffer;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.*;
+import com.hitorro.util.json.JsonValues;
+
+/**
+ * ONNX-based multilingual NER using a HuggingFace transformer model (XLM-RoBERTa).
+ * Handles ALL entity types (PER, ORG, LOC, DATE) via BIO tag decoding.
+ * Uses DJL HuggingFaceTokenizer to correctly handle SentencePiece/BPE tokenization.
+ *
+ * Input/output contract matches NameFinderME: takes String[] tokens, returns Span[]
+ * with token indices and entity type labels.
+ *
+ * Loaded lazily as a singleton from ${HT_BIN}/data/opennlpmodels-onnx/ner-multilingual/.
+ */
+public class OnnxNerFinder {
+
+    private static volatile OnnxNerFinder instance;
+<span class="nc" id="L55">    private static volatile boolean initAttempted = false;</span>
+
+    private final OrtEnvironment env;
+    private final OrtSession session;
+    private final HuggingFaceTokenizer tokenizer;
+    private final Map&lt;Integer, String&gt; id2Labels;
+
+<span class="nc" id="L62">    private OnnxNerFinder(File modelFile, File tokenizerFile, File labelsFile) throws Exception {</span>
+<span class="nc" id="L63">        this.env = OrtEnvironment.getEnvironment();</span>
+<span class="nc" id="L64">        OrtSession.SessionOptions opts = new OrtSession.SessionOptions();</span>
+<span class="nc" id="L65">        configureAcceleration(opts);</span>
+<span class="nc" id="L66">        this.session = env.createSession(modelFile.getPath(), opts);</span>
+<span class="nc" id="L67">        this.tokenizer = HuggingFaceTokenizer.newInstance(tokenizerFile.toPath());</span>
+<span class="nc" id="L68">        this.id2Labels = loadLabels(labelsFile);</span>
+<span class="nc" id="L69">        Log.lang.info(&quot;OnnxNerFinder loaded: %d labels, model=%s&quot;, id2Labels.size(), modelFile.getName());</span>
+<span class="nc" id="L70">    }</span>
+
+    /**
+     * Configure hardware acceleration based on the platform.
+     * On macOS (Apple Silicon): enables CoreML which routes to ANE/Metal GPU automatically.
+     * On Linux with CUDA: enables CUDA GPU acceleration.
+     * Falls back to CPU silently if the provider is unavailable.
+     */
+    private void configureAcceleration(OrtSession.SessionOptions opts) {
+<span class="nc" id="L79">        String os = System.getProperty(&quot;os.name&quot;, &quot;&quot;).toLowerCase();</span>
+<span class="nc bnc" id="L80" title="All 2 branches missed.">        if (os.contains(&quot;mac&quot;)) {</span>
+            try {
+<span class="nc" id="L82">                opts.addCoreML();</span>
+<span class="nc" id="L83">                Log.lang.info(&quot;ONNX: CoreML execution provider enabled (Apple Silicon acceleration)&quot;);</span>
+<span class="nc" id="L84">            } catch (Exception e) {</span>
+<span class="nc" id="L85">                Log.lang.info(&quot;ONNX: CoreML not available, using CPU: %s&quot;, e.getMessage());</span>
+<span class="nc" id="L86">            }</span>
+<span class="nc bnc" id="L87" title="All 2 branches missed.">        } else if (os.contains(&quot;linux&quot;)) {</span>
+            try {
+<span class="nc" id="L89">                opts.addCUDA();</span>
+<span class="nc" id="L90">                Log.lang.info(&quot;ONNX: CUDA execution provider enabled (GPU acceleration)&quot;);</span>
+<span class="nc" id="L91">            } catch (Exception e) {</span>
+<span class="nc" id="L92">                Log.lang.info(&quot;ONNX: CUDA not available, using CPU: %s&quot;, e.getMessage());</span>
+<span class="nc" id="L93">            }</span>
+        }
+<span class="nc" id="L95">    }</span>
+
+    /**
+     * Get the singleton instance. Returns null if ONNX model is not available.
+     */
+    public static OnnxNerFinder getInstance() {
+<span class="nc bnc" id="L101" title="All 2 branches missed.">        if (!initAttempted) {</span>
+<span class="nc" id="L102">            synchronized (OnnxNerFinder.class) {</span>
+<span class="nc bnc" id="L103" title="All 2 branches missed.">                if (!initAttempted) {</span>
+<span class="nc" id="L104">                    initAttempted = true;</span>
+                    try {
+<span class="nc" id="L106">                        File base = new File(Env.getBin(), &quot;data/opennlpmodels-onnx/ner-multilingual&quot;);</span>
+<span class="nc" id="L107">                        File modelFile = new File(base, &quot;model.onnx&quot;);</span>
+<span class="nc" id="L108">                        File tokenizerFile = new File(base, &quot;tokenizer.json&quot;);</span>
+<span class="nc" id="L109">                        File labelsFile = new File(base, &quot;id2labels.json&quot;);</span>
+<span class="nc bnc" id="L110" title="All 6 branches missed.">                        if (modelFile.exists() &amp;&amp; tokenizerFile.exists() &amp;&amp; labelsFile.exists()) {</span>
+<span class="nc" id="L111">                            instance = new OnnxNerFinder(modelFile, tokenizerFile, labelsFile);</span>
+                        } else {
+<span class="nc" id="L113">                            Log.lang.info(&quot;ONNX NER model not found at %s — DL NER disabled&quot;, base.getPath());</span>
+                        }
+<span class="nc" id="L115">                    } catch (Exception e) {</span>
+<span class="nc" id="L116">                        Log.lang.error(&quot;Failed to load ONNX NER model: %s %e&quot;, e.getMessage(), e);</span>
+<span class="nc" id="L117">                    }</span>
+                }
+<span class="nc" id="L119">            }</span>
+        }
+<span class="nc" id="L121">        return instance;</span>
+    }
+
+    /**
+     * Find named entities in pre-tokenized text. Returns Span[] with token indices
+     * and entity type labels (e.g. &quot;person&quot;, &quot;organization&quot;, &quot;location&quot;, &quot;date&quot;).
+     * Compatible with NameFinderME.find() output.
+     */
+    public Span[] find(String[] tokens) {
+<span class="nc bnc" id="L130" title="All 4 branches missed.">        if (tokens == null || tokens.length == 0) {</span>
+<span class="nc" id="L131">            return new Span[0];</span>
+        }
+
+        try {
+            // Join tokens — the HuggingFace tokenizer handles full text
+<span class="nc" id="L136">            String text = String.join(&quot; &quot;, tokens);</span>
+
+            // Tokenize using the HuggingFace tokenizer (SentencePiece BPE)
+<span class="nc" id="L139">            Encoding encoding = tokenizer.encode(text);</span>
+<span class="nc" id="L140">            long[] inputIds = encoding.getIds();</span>
+<span class="nc" id="L141">            long[] attentionMask = encoding.getAttentionMask();</span>
+
+            // Map each subword token back to the original word token index
+<span class="nc" id="L144">            int[] subwordToOriginal = mapSubwordsToOriginalTokens(tokens, encoding);</span>
+
+            // Build input tensors
+<span class="nc" id="L147">            Map&lt;String, OnnxTensor&gt; inputs = new HashMap&lt;&gt;();</span>
+<span class="nc" id="L148">            inputs.put(&quot;input_ids&quot;, OnnxTensor.createTensor(env,</span>
+<span class="nc" id="L149">                    LongBuffer.wrap(inputIds), new long[]{1, inputIds.length}));</span>
+<span class="nc" id="L150">            inputs.put(&quot;attention_mask&quot;, OnnxTensor.createTensor(env,</span>
+<span class="nc" id="L151">                    LongBuffer.wrap(attentionMask), new long[]{1, attentionMask.length}));</span>
+
+            // Run inference
+<span class="nc" id="L154">            float[][][] output = (float[][][]) session.run(inputs).get(0).getValue();</span>
+<span class="nc" id="L155">            float[][] logits = output[0]; // [seq_len][num_labels]</span>
+
+            // Decode BIO tags and map back to original token spans
+<span class="nc" id="L158">            return decodeBioTags(logits, subwordToOriginal, tokens.length);</span>
+
+<span class="nc" id="L160">        } catch (Exception e) {</span>
+<span class="nc" id="L161">            Log.lang.error(&quot;ONNX NER inference failed: %s&quot;, e.getMessage());</span>
+<span class="nc" id="L162">            return new Span[0];</span>
+        }
+    }
+
+    /**
+     * Map subword tokens from the HuggingFace Encoding back to original word token indices.
+     * Uses character offsets from the Encoding to determine which original token each subword belongs to.
+     */
+    private int[] mapSubwordsToOriginalTokens(String[] originalTokens, Encoding encoding) {
+<span class="nc" id="L171">        long[] ids = encoding.getIds();</span>
+<span class="nc" id="L172">        int[] mapping = new int[ids.length];</span>
+
+        // Build character offset → original token index map
+        // Original tokens are space-joined, so we know each token's char range
+<span class="nc" id="L176">        int[] tokenStarts = new int[originalTokens.length];</span>
+<span class="nc" id="L177">        int[] tokenEnds = new int[originalTokens.length];</span>
+<span class="nc" id="L178">        int charPos = 0;</span>
+<span class="nc bnc" id="L179" title="All 2 branches missed.">        for (int i = 0; i &lt; originalTokens.length; i++) {</span>
+<span class="nc" id="L180">            tokenStarts[i] = charPos;</span>
+<span class="nc" id="L181">            tokenEnds[i] = charPos + originalTokens[i].length();</span>
+<span class="nc" id="L182">            charPos = tokenEnds[i] + 1; // +1 for space</span>
+        }
+
+        // Use word IDs from the encoding to map subwords to original tokens
+<span class="nc" id="L186">        long[] wordIds = encoding.getWordIds();</span>
+<span class="nc bnc" id="L187" title="All 2 branches missed.">        for (int i = 0; i &lt; ids.length; i++) {</span>
+<span class="nc" id="L188">            long wid = wordIds[i];</span>
+<span class="nc bnc" id="L189" title="All 4 branches missed.">            mapping[i] = (wid &gt;= 0 &amp;&amp; wid &lt; originalTokens.length) ? (int) wid : 0;</span>
+        }
+<span class="nc" id="L191">        return mapping;</span>
+    }
+
+    /**
+     * Decode BIO-tagged logits into Span objects with original token indices.
+     */
+    private Span[] decodeBioTags(float[][] logits, int[] subwordToOriginal, int numOrigTokens) {
+<span class="nc" id="L198">        List&lt;Span&gt; spans = new ArrayList&lt;&gt;();</span>
+<span class="nc" id="L199">        int spanStart = -1;</span>
+<span class="nc" id="L200">        String spanType = null;</span>
+<span class="nc" id="L201">        int lastOrigIdx = -1;</span>
+
+<span class="nc bnc" id="L203" title="All 2 branches missed.">        for (int i = 0; i &lt; logits.length; i++) {</span>
+<span class="nc" id="L204">            int maxIdx = argmax(logits[i]);</span>
+<span class="nc" id="L205">            String label = id2Labels.getOrDefault(maxIdx, &quot;O&quot;);</span>
+<span class="nc bnc" id="L206" title="All 2 branches missed.">            int origIdx = (i &lt; subwordToOriginal.length) ? subwordToOriginal[i] : numOrigTokens - 1;</span>
+
+<span class="nc bnc" id="L208" title="All 2 branches missed.">            if (label.startsWith(&quot;B-&quot;)) {</span>
+                // Close previous span
+<span class="nc bnc" id="L210" title="All 2 branches missed.">                if (spanStart &gt;= 0) {</span>
+<span class="nc" id="L211">                    spans.add(new Span(spanStart, lastOrigIdx + 1, normalizeType(spanType)));</span>
+                }
+<span class="nc" id="L213">                spanStart = origIdx;</span>
+<span class="nc" id="L214">                spanType = label.substring(2);</span>
+<span class="nc bnc" id="L215" title="All 6 branches missed.">            } else if (label.startsWith(&quot;I-&quot;) &amp;&amp; spanStart &gt;= 0 &amp;&amp; label.substring(2).equals(spanType)) {</span>
+                // Continue current span
+            } else {
+                // O tag or type mismatch — close previous span
+<span class="nc bnc" id="L219" title="All 2 branches missed.">                if (spanStart &gt;= 0) {</span>
+<span class="nc" id="L220">                    spans.add(new Span(spanStart, lastOrigIdx + 1, normalizeType(spanType)));</span>
+<span class="nc" id="L221">                    spanStart = -1;</span>
+<span class="nc" id="L222">                    spanType = null;</span>
+                }
+            }
+<span class="nc" id="L225">            lastOrigIdx = origIdx;</span>
+        }
+        // Close final span
+<span class="nc bnc" id="L228" title="All 2 branches missed.">        if (spanStart &gt;= 0) {</span>
+<span class="nc" id="L229">            spans.add(new Span(spanStart, lastOrigIdx + 1, normalizeType(spanType)));</span>
+        }
+
+<span class="nc" id="L232">        return deduplicateSpans(spans);</span>
+    }
+
+    private String normalizeType(String type) {
+<span class="nc bnc" id="L236" title="All 2 branches missed.">        if (type == null) return &quot;misc&quot;;</span>
+<span class="nc bnc" id="L237" title="All 8 branches missed.">        return switch (type.toUpperCase()) {</span>
+<span class="nc" id="L238">            case &quot;PER&quot;, &quot;PERSON&quot; -&gt; &quot;person&quot;;</span>
+<span class="nc" id="L239">            case &quot;ORG&quot;, &quot;ORGANIZATION&quot; -&gt; &quot;organization&quot;;</span>
+<span class="nc" id="L240">            case &quot;LOC&quot;, &quot;LOCATION&quot;, &quot;GPE&quot; -&gt; &quot;location&quot;;</span>
+<span class="nc" id="L241">            case &quot;DATE&quot; -&gt; &quot;date&quot;;</span>
+<span class="nc" id="L242">            case &quot;MONEY&quot; -&gt; &quot;money&quot;;</span>
+<span class="nc" id="L243">            case &quot;TIME&quot; -&gt; &quot;time&quot;;</span>
+<span class="nc" id="L244">            case &quot;PERCENT&quot;, &quot;PERCENTAGE&quot; -&gt; &quot;percentage&quot;;</span>
+<span class="nc" id="L245">            default -&gt; &quot;misc&quot;;</span>
+        };
+    }
+
+    private Span[] deduplicateSpans(List&lt;Span&gt; spans) {
+<span class="nc" id="L250">        Set&lt;String&gt; seen = new HashSet&lt;&gt;();</span>
+<span class="nc" id="L251">        List&lt;Span&gt; unique = new ArrayList&lt;&gt;();</span>
+<span class="nc bnc" id="L252" title="All 2 branches missed.">        for (Span s : spans) {</span>
+<span class="nc" id="L253">            String key = s.getStart() + &quot;:&quot; + s.getEnd() + &quot;:&quot; + s.getType();</span>
+<span class="nc bnc" id="L254" title="All 4 branches missed.">            if (seen.add(key) &amp;&amp; s.getStart() &lt; s.getEnd()) {</span>
+<span class="nc" id="L255">                unique.add(s);</span>
+            }
+<span class="nc" id="L257">        }</span>
+<span class="nc" id="L258">        return unique.toArray(new Span[0]);</span>
+    }
+
+    private int argmax(float[] arr) {
+<span class="nc" id="L262">        int maxIdx = 0;</span>
+<span class="nc" id="L263">        float maxVal = arr[0];</span>
+<span class="nc bnc" id="L264" title="All 2 branches missed.">        for (int i = 1; i &lt; arr.length; i++) {</span>
+<span class="nc bnc" id="L265" title="All 2 branches missed.">            if (arr[i] &gt; maxVal) {</span>
+<span class="nc" id="L266">                maxVal = arr[i];</span>
+<span class="nc" id="L267">                maxIdx = i;</span>
+            }
+        }
+<span class="nc" id="L270">        return maxIdx;</span>
+    }
+
+    private Map&lt;Integer, String&gt; loadLabels(File labelsFile) throws Exception {
+<span class="nc" id="L274">        String json = Files.readString(labelsFile.toPath());</span>
+<span class="nc" id="L275">        JsonNode node = new String2JsonMapper().apply(json);</span>
+<span class="nc" id="L276">        Map&lt;Integer, String&gt; labels = new HashMap&lt;&gt;();</span>
+<span class="nc" id="L277">        node.properties().iterator().forEachRemaining(e -&gt; labels.put(Integer.parseInt(e.getKey()), JsonValues.asText(e.getValue())));</span>
+<span class="nc" id="L278">        return labels;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

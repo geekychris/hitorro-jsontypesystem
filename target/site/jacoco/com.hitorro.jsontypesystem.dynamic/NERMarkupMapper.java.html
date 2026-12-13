@@ -1,0 +1,243 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>NERMarkupMapper.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">hitorro-jsontypesystem</a> &gt; <a href="index.source.html" class="el_package">com.hitorro.jsontypesystem.dynamic</a> &gt; <span class="el_source">NERMarkupMapper.java</span></div><h1>NERMarkupMapper.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2006-2025 Chris Collins
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the &quot;Software&quot;), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all
+ * copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED &quot;AS IS&quot;, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
+ */
+package com.hitorro.jsontypesystem.dynamic;
+
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.JsonNodeFactory;
+import com.hitorro.jsontypesystem.JVS;
+import com.hitorro.language.Iso639Table;
+import com.hitorro.language.IsoLanguage;
+import com.hitorro.language.Models;
+import com.hitorro.language.OnnxNerFinder;
+import com.hitorro.util.json.keys.propaccess.Propaccess;
+import opennlp.tools.namefind.NameFinderME;
+import opennlp.tools.namefind.TokenNameFinderModel;
+import opennlp.tools.tokenize.SimpleTokenizer;
+import opennlp.tools.tokenize.TokenizerME;
+import opennlp.tools.tokenize.TokenizerModel;
+import opennlp.tools.util.Span;
+
+import java.util.ArrayList;
+import java.util.List;
+import com.hitorro.util.json.JsonValues;
+
+/**
+ * NER markup dynamic field mapper using OpenNLP NameFinderME directly.
+ * Takes language and segmented sentences, runs person/organization/location
+ * NER finders, and produces markup text with entity annotations.
+ */
+<span class="fc" id="L49">public class NERMarkupMapper extends DynamicFieldMapper {</span>
+
+    @Override
+    public JsonNode map(final JVS jvs, final Propaccess pa, final int depth) {
+<span class="nc" id="L53">        JsonNode[] arr = getValues(jvs, pa, depth);</span>
+<span class="nc bnc" id="L54" title="All 2 branches missed.">        if (arr.length &gt; 1) {</span>
+<span class="nc bnc" id="L55" title="All 4 branches missed.">            if (arr[0] == null || arr[1] == null) {</span>
+<span class="nc" id="L56">                return null;</span>
+            }
+<span class="nc" id="L58">            String langText = JsonValues.textValue(arr[0]);</span>
+<span class="nc" id="L59">            IsoLanguage lang = Iso639Table.getInstance().getRow(langText);</span>
+<span class="nc" id="L60">            JsonNode valIn = arr[1];</span>
+<span class="nc" id="L61">            return apply(valIn, lang);</span>
+        }
+<span class="nc" id="L63">        return null;</span>
+    }
+
+    public ArrayNode apply(JsonNode arrayNode, IsoLanguage lang) {
+<span class="nc bnc" id="L67" title="All 6 branches missed.">        if (lang == null || arrayNode == null || !arrayNode.isArray()) {</span>
+<span class="nc" id="L68">            return null;</span>
+        }
+
+        // Load NER models for this language
+<span class="nc" id="L72">        List&lt;NameFinderEntry&gt; finders = loadFinders(lang);</span>
+<span class="nc bnc" id="L73" title="All 2 branches missed.">        if (finders.isEmpty()) {</span>
+<span class="nc" id="L74">            return null;</span>
+        }
+
+        // Get tokenizer for this language
+        String[] tokenize;
+<span class="nc" id="L79">        TokenizerModel tokModel = Models.tokenizerSingleton.get(lang);</span>
+
+<span class="nc" id="L81">        ArrayNode ret = JsonNodeFactory.instance.arrayNode();</span>
+<span class="nc bnc" id="L82" title="All 2 branches missed.">        for (JsonNode elem : arrayNode) {</span>
+<span class="nc" id="L83">            String sentence = JsonValues.textValue(elem);</span>
+<span class="nc bnc" id="L84" title="All 4 branches missed.">            if (sentence == null || sentence.isEmpty()) {</span>
+<span class="nc" id="L85">                ret.add(JsonNodeFactory.instance.stringNode(&quot;&quot;));</span>
+<span class="nc" id="L86">                continue;</span>
+            }
+
+            // Tokenize
+            String[] tokens;
+<span class="nc bnc" id="L91" title="All 2 branches missed.">            if (tokModel != null) {</span>
+<span class="nc" id="L92">                tokens = new TokenizerME(tokModel).tokenize(sentence);</span>
+            } else {
+<span class="nc" id="L94">                tokens = SimpleTokenizer.INSTANCE.tokenize(sentence);</span>
+            }
+
+            // Run all NER finders and collect spans
+<span class="nc" id="L98">            List&lt;TaggedSpan&gt; allSpans = new ArrayList&lt;&gt;();</span>
+<span class="nc bnc" id="L99" title="All 2 branches missed.">            for (NameFinderEntry entry : finders) {</span>
+<span class="nc" id="L100">                Span[] spans = entry.find(tokens);</span>
+<span class="nc bnc" id="L101" title="All 2 branches missed.">                for (Span span : spans) {</span>
+<span class="nc" id="L102">                    allSpans.add(new TaggedSpan(span, entry.labelFor(span)));</span>
+                }
+<span class="nc" id="L104">            }</span>
+
+            // Build markup string
+<span class="nc" id="L107">            String markup = buildMarkup(tokens, allSpans);</span>
+<span class="nc" id="L108">            ret.add(JsonNodeFactory.instance.stringNode(markup));</span>
+<span class="nc" id="L109">        }</span>
+<span class="nc" id="L110">        return ret;</span>
+    }
+
+    private List&lt;NameFinderEntry&gt; loadFinders(IsoLanguage lang) {
+<span class="nc" id="L114">        List&lt;NameFinderEntry&gt; finders = new ArrayList&lt;&gt;();</span>
+<span class="nc" id="L115">        addFinder(finders, Models.person.get(lang), &quot;person&quot;);</span>
+<span class="nc" id="L116">        addFinder(finders, Models.organization.get(lang), &quot;organization&quot;);</span>
+<span class="nc" id="L117">        addFinder(finders, Models.location.get(lang), &quot;location&quot;);</span>
+<span class="nc" id="L118">        addFinder(finders, Models.date.get(lang), &quot;date&quot;);</span>
+<span class="nc" id="L119">        addFinder(finders, Models.money.get(lang), &quot;money&quot;);</span>
+
+        // Fallback: if no .bin NER models for this language, try ONNX DL model
+<span class="nc bnc" id="L122" title="All 2 branches missed.">        if (finders.isEmpty()) {</span>
+<span class="nc" id="L123">            OnnxNerFinder onnx = OnnxNerFinder.getInstance();</span>
+<span class="nc bnc" id="L124" title="All 2 branches missed.">            if (onnx != null) {</span>
+                // DL model handles all entity types in one pass — Span.getType() carries the label
+<span class="nc" id="L126">                finders.add(new NameFinderEntry(onnx, null));</span>
+            }
+        }
+
+<span class="nc" id="L130">        return finders;</span>
+    }
+
+    private void addFinder(List&lt;NameFinderEntry&gt; finders, TokenNameFinderModel model, String label) {
+<span class="nc bnc" id="L134" title="All 2 branches missed.">        if (model != null) {</span>
+<span class="nc" id="L135">            finders.add(new NameFinderEntry(new NameFinderME(model), label));</span>
+        }
+<span class="nc" id="L137">    }</span>
+
+    /**
+     * Build a marked-up sentence in the canonical Hitorro NER format
+     * — {@code [{token&amp;&amp;NE_Type}]} per entity token. Multi-token
+     * entities expand into one bracket per token so the downstream
+     * {@link com.hitorro.basetext.NERMarkupTokenFilter} (in
+     * hitorro-text-core) tokenises each entity term at the right
+     * position and emits both the surface form AND the {@code NE_Type}
+     * marker as position-zero increments.
+     *
+     * &lt;p&gt;Historical note: an earlier revision of this class emitted
+     * XML-ish {@code &lt;person&gt;...&lt;/person&gt;} tags. That is not the format
+     * the downstream analyzer chain parses — searches for
+     * {@code NE_Person} etc. only matched if the literal string appeared
+     * verbatim in the text. Fixed to bracket format so NER-facet queries
+     * via {@code segmented_ner.textmarkup_en_m:NE_Person} actually match
+     * extracted entities. Also matches what
+     * {@link com.hitorro.basetext.NamedEntityMarkupFilter} in the legacy
+     * enrichment path produces, so both enrichment paths interoperate.&lt;/p&gt;
+     */
+    private String buildMarkup(String[] tokens, List&lt;TaggedSpan&gt; spans) {
+<span class="nc" id="L159">        StringBuilder sb = new StringBuilder();</span>
+        // Sort spans by start position so a left-to-right walk is
+        // monotonic. Overlapping spans from different finders get
+        // last-write-wins on the label (fine — token still emits).
+<span class="nc" id="L163">        spans.sort((a, b) -&gt; Integer.compare(a.span.getStart(), b.span.getStart()));</span>
+
+        // Per-token label (canonicalised, or null for plain tokens).
+<span class="nc" id="L166">        String[] labelPerToken = new String[tokens.length];</span>
+<span class="nc bnc" id="L167" title="All 2 branches missed.">        for (TaggedSpan ts : spans) {</span>
+<span class="nc" id="L168">            String canon = canonicalLabel(ts.label);</span>
+<span class="nc bnc" id="L169" title="All 4 branches missed.">            for (int i = ts.span.getStart(); i &lt; ts.span.getEnd() &amp;&amp; i &lt; tokens.length; i++) {</span>
+<span class="nc" id="L170">                labelPerToken[i] = canon;</span>
+            }
+<span class="nc" id="L172">        }</span>
+
+<span class="nc bnc" id="L174" title="All 2 branches missed.">        for (int i = 0; i &lt; tokens.length; i++) {</span>
+<span class="nc bnc" id="L175" title="All 2 branches missed.">            if (i &gt; 0) sb.append(&quot; &quot;);</span>
+<span class="nc" id="L176">            String label = labelPerToken[i];</span>
+<span class="nc bnc" id="L177" title="All 2 branches missed.">            if (label != null) {</span>
+<span class="nc" id="L178">                sb.append(&quot;[{&quot;).append(tokens[i]).append(&quot;&amp;&amp;&quot;).append(label).append(&quot;}]&quot;);</span>
+            } else {
+<span class="nc" id="L180">                sb.append(tokens[i]);</span>
+            }
+        }
+<span class="nc" id="L183">        return sb.toString();</span>
+    }
+
+    /** OpenNLP span types come lowercased ({@code person},
+     *  {@code organization}); NamedEntityMarkupFilter emits
+     *  {@code NE_Person} etc. Canonicalise so both enrichment paths
+     *  produce interchangeable output. */
+    private static String canonicalLabel(String raw) {
+<span class="nc bnc" id="L191" title="All 4 branches missed.">        if (raw == null || raw.isEmpty()) return &quot;NE_Misc&quot;;</span>
+<span class="nc bnc" id="L192" title="All 2 branches missed.">        if (raw.startsWith(&quot;NE_&quot;)) return raw;</span>
+<span class="nc" id="L193">        return &quot;NE_&quot; + Character.toUpperCase(raw.charAt(0)) + raw.substring(1).toLowerCase();</span>
+    }
+
+    /**
+     * Wraps either a NameFinderME (.bin model, per-entity-type) or an OnnxNerFinder (DL, all types).
+     * When using the DL model, label is null and the entity type comes from Span.getType().
+     */
+    private static class NameFinderEntry {
+        final NameFinderME meFinder;
+        final OnnxNerFinder dlFinder;
+        final String label;
+
+<span class="nc" id="L205">        NameFinderEntry(NameFinderME finder, String label) {</span>
+<span class="nc" id="L206">            this.meFinder = finder;</span>
+<span class="nc" id="L207">            this.dlFinder = null;</span>
+<span class="nc" id="L208">            this.label = label;</span>
+<span class="nc" id="L209">        }</span>
+
+<span class="nc" id="L211">        NameFinderEntry(OnnxNerFinder finder, String label) {</span>
+<span class="nc" id="L212">            this.meFinder = null;</span>
+<span class="nc" id="L213">            this.dlFinder = finder;</span>
+<span class="nc" id="L214">            this.label = label;</span>
+<span class="nc" id="L215">        }</span>
+
+        Span[] find(String[] tokens) {
+<span class="nc bnc" id="L218" title="All 2 branches missed.">            if (meFinder != null) return meFinder.find(tokens);</span>
+<span class="nc bnc" id="L219" title="All 2 branches missed.">            if (dlFinder != null) return dlFinder.find(tokens);</span>
+<span class="nc" id="L220">            return new Span[0];</span>
+        }
+
+        /**
+         * Get the label for a span. For ME finders, use the fixed label.
+         * For DL finders, the label comes from the Span's type field.
+         */
+        String labelFor(Span span) {
+<span class="nc bnc" id="L228" title="All 2 branches missed.">            if (label != null) return label;</span>
+<span class="nc bnc" id="L229" title="All 2 branches missed.">            return span.getType() != null ? span.getType() : &quot;misc&quot;;</span>
+        }
+    }
+
+    private static class TaggedSpan {
+        final Span span;
+        final String label;
+
+<span class="nc" id="L237">        TaggedSpan(Span span, String label) {</span>
+<span class="nc" id="L238">            this.span = span;</span>
+<span class="nc" id="L239">            this.label = label;</span>
+<span class="nc" id="L240">        }</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

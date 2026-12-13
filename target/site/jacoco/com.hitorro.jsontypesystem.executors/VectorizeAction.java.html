@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>VectorizeAction.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">hitorro-jsontypesystem</a> &gt; <a href="index.source.html" class="el_package">com.hitorro.jsontypesystem.executors</a> &gt; <span class="el_source">VectorizeAction.java</span></div><h1>VectorizeAction.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2006-2026 Chris Collins
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the &quot;Software&quot;), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all
+ * copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED &quot;AS IS&quot;, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
+ */
+package com.hitorro.jsontypesystem.executors;
+
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.JsonNodeFactory;
+import com.hitorro.jsontypesystem.Field;
+import com.hitorro.jsontypesystem.Group;
+import com.hitorro.jsontypesystem.projections.EmbeddingProvider;
+import com.hitorro.util.core.Log;
+import com.hitorro.util.json.keys.propaccess.Propaccess;
+import com.hitorro.util.json.keys.propaccess.PropaccessError;
+import com.hitorro.util.json.JsonValues;
+
+/**
+ * Feed the value at each projected path into
+ * {@link ProjectionContext#embeddingProvider} and store the resulting float vector on the
+ * target document under {@code &lt;path&gt;_vector}. Downstream systems (search indexers, dedup
+ * pipelines) consume the vector for semantic operations.
+ *
+ * &lt;p&gt;For scalar text values, the string form of the value is embedded directly. For MLS
+ * envelopes, the projection language's entry is selected using the same preferred → English →
+ * first-valid fallback as {@link I18nAction#pickText}. Callers who need per-language vectors
+ * run this projection once per output language. Non-string values are skipped silently.
+ *
+ * &lt;p&gt;The returned vector's length is validated against
+ * {@link EmbeddingProvider#dimensions()}; a mismatch is rejected at this boundary (nothing is
+ * written; a warning is logged) so downstream storage can rely on a consistent shape.
+ */
+public class VectorizeAction implements ExecutorAction&lt;ExecutionBuilder&gt; {
+
+<span class="fc" id="L52">    public VectorizeAction(final Field field, Group group, final Propaccess path) {</span>
+<span class="fc" id="L53">    }</span>
+
+    @Override
+    public void project(final ProjectionContext pc, final Propaccess path,
+                        final boolean isMulti, final String lang) {
+<span class="fc bfc" id="L58" title="All 2 branches covered.">        if (pc.embeddingProvider == null) return;</span>
+        try {
+<span class="fc" id="L60">            JsonNode val = pc.source.get(path);</span>
+<span class="fc" id="L61">            String text = extractText(val, lang);</span>
+<span class="fc bfc" id="L62" title="All 4 branches covered.">            if (text == null || text.isEmpty()) return;</span>
+
+<span class="fc" id="L64">            float[] vector = pc.embeddingProvider.embed(text);</span>
+<span class="pc bpc" id="L65" title="1 of 2 branches missed.">            if (vector == null) return;</span>
+
+<span class="fc" id="L67">            int expected = pc.embeddingProvider.dimensions();</span>
+<span class="fc bfc" id="L68" title="All 2 branches covered.">            if (vector.length != expected) {</span>
+<span class="fc" id="L69">                Log.util.warn(&quot;VectorizeAction: provider returned vector of length %d, &quot; +</span>
+                        &quot;expected %d (from dimensions()); skipping path %s&quot;,
+<span class="fc" id="L71">                        vector.length, expected, path);</span>
+<span class="fc" id="L72">                return;</span>
+            }
+
+<span class="fc" id="L75">            ArrayNode arr = JsonNodeFactory.instance.arrayNode(vector.length);</span>
+<span class="fc bfc" id="L76" title="All 2 branches covered.">            for (float f : vector) arr.add(f);</span>
+
+<span class="fc" id="L78">            String vectorPath = path.toString() + &quot;_vector&quot;;</span>
+<span class="fc" id="L79">            pc.target.set(vectorPath, arr);</span>
+<span class="nc" id="L80">        } catch (PropaccessError e) {</span>
+<span class="nc" id="L81">            Log.util.error(&quot;VectorizeAction failed for path %s: %s&quot;, path, e.getMessage());</span>
+<span class="fc" id="L82">        }</span>
+<span class="fc" id="L83">    }</span>
+
+    /** Language-aware text extraction. Reuses {@link I18nAction#pickText}'s fallback for MLS. */
+    static String extractText(JsonNode val, String lang) {
+<span class="fc bfc" id="L87" title="All 4 branches covered.">        if (val == null || val.isNull()) return null;</span>
+<span class="fc bfc" id="L88" title="All 2 branches covered.">        if (val.isString()) return JsonValues.textValue(val);</span>
+<span class="pc bpc" id="L89" title="1 of 2 branches missed.">        if (val.isObject()) {</span>
+<span class="fc" id="L90">            JsonNode mls = val.get(&quot;mls&quot;);</span>
+<span class="pc bpc" id="L91" title="2 of 6 branches missed.">            if (mls != null &amp;&amp; mls.isArray() &amp;&amp; !mls.isEmpty()) {</span>
+<span class="fc" id="L92">                return I18nAction.pickText(mls, lang);</span>
+            }
+        }
+<span class="fc" id="L95">        return null;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

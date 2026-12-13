@@ -1,0 +1,114 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ParallelTransformMapper.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">hitorro-jsontypesystem</a> &gt; <a href="index.source.html" class="el_package">com.hitorro.jsontypesystem.datamapper</a> &gt; <span class="el_source">ParallelTransformMapper.java</span></div><h1>ParallelTransformMapper.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2006-2025 Chris Collins
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the &quot;Software&quot;), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all
+ * copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED &quot;AS IS&quot;, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
+ */
+package com.hitorro.jsontypesystem.datamapper;
+
+import com.hitorro.jsontypesystem.JVS;
+import com.hitorro.util.core.Log;
+import com.hitorro.util.core.iterator.mappers.BaseMapper;
+
+import java.util.ArrayList;
+import java.util.Iterator;
+import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+
+/**
+ * Processes batches of JVS documents in parallel using Java 21 virtual threads.
+ * Each document gets its own virtual thread for transform execution.
+ *
+ * &lt;p&gt;Use when you have a batch of documents to transform and want to maximize
+ * throughput, especially for transforms that include AI operations (translate,
+ * summarize) which are I/O-bound.&lt;/p&gt;
+ *
+ * &lt;pre&gt;
+ * List&amp;lt;JVS&amp;gt; inputs = ...;
+ * GroovyTransformMapper mapper = GroovyTransformMapper.fromFile(...);
+ * List&amp;lt;JVS&amp;gt; results = ParallelTransformMapper.transformBatch(inputs, mapper);
+ * &lt;/pre&gt;
+ */
+<span class="nc" id="L49">public class ParallelTransformMapper {</span>
+
+	/**
+	 * Transform a batch of documents in parallel using virtual threads.
+	 * Each document is processed by a separate virtual thread.
+	 * Order is preserved — result[i] corresponds to input[i].
+	 *
+	 * @param inputs   documents to transform
+	 * @param scriptText Groovy script source
+	 * @param generators data generators
+	 * @return list of transformed documents (null entries for failed transforms)
+	 */
+	public static List&lt;JVS&gt; transformBatch(List&lt;JVS&gt; inputs, String scriptText,
+	                                        DataGenerators generators) {
+<span class="fc" id="L63">		return transformBatch(inputs, scriptText, generators, null, null);</span>
+	}
+
+	public static List&lt;JVS&gt; transformBatch(List&lt;JVS&gt; inputs, String scriptText,
+	                                        DataGenerators generators,
+	                                        AIOperations ai, EnrichOperations enrich) {
+		// Each virtual thread gets its own compiled mapper (Script is not thread-safe)
+<span class="fc" id="L70">		try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {</span>
+<span class="fc" id="L71">			List&lt;Future&lt;JVS&gt;&gt; futures = new ArrayList&lt;&gt;(inputs.size());</span>
+
+<span class="fc bfc" id="L73" title="All 2 branches covered.">			for (JVS input : inputs) {</span>
+<span class="fc" id="L74">				futures.add(executor.submit(() -&gt; {</span>
+<span class="fc" id="L75">					GroovyTransformMapper mapper = GroovyTransformMapper.fromString(scriptText, generators);</span>
+<span class="pc bpc" id="L76" title="1 of 2 branches missed.">					if (ai != null) mapper.withAI(ai);</span>
+<span class="pc bpc" id="L77" title="1 of 2 branches missed.">					if (enrich != null) mapper.withEnrich(enrich);</span>
+<span class="fc" id="L78">					return mapper.apply(input);</span>
+				}));
+<span class="fc" id="L80">			}</span>
+
+<span class="fc" id="L82">			List&lt;JVS&gt; results = new ArrayList&lt;&gt;(inputs.size());</span>
+<span class="fc bfc" id="L83" title="All 2 branches covered.">			for (Future&lt;JVS&gt; future : futures) {</span>
+				try {
+<span class="fc" id="L85">					results.add(future.get());</span>
+<span class="nc" id="L86">				} catch (Exception e) {</span>
+<span class="nc" id="L87">					Log.util.error(&quot;Parallel transform failed: %s&quot;, e.getMessage());</span>
+<span class="nc" id="L88">					results.add(null);</span>
+<span class="fc" id="L89">				}</span>
+<span class="fc" id="L90">			}</span>
+<span class="fc" id="L91">			return results;</span>
+		}
+	}
+
+	/**
+	 * Transform documents from an iterator, collecting results.
+	 * Uses virtual threads for parallelism with a configurable batch size.
+	 */
+	public static List&lt;JVS&gt; transformIterator(Iterator&lt;JVS&gt; inputs, int batchSize,
+	                                           String scriptText, DataGenerators generators) {
+<span class="fc" id="L101">		List&lt;JVS&gt; allResults = new ArrayList&lt;&gt;();</span>
+<span class="fc" id="L102">		List&lt;JVS&gt; batch = new ArrayList&lt;&gt;(batchSize);</span>
+
+<span class="fc bfc" id="L104" title="All 2 branches covered.">		while (inputs.hasNext()) {</span>
+<span class="fc" id="L105">			batch.clear();</span>
+<span class="pc bpc" id="L106" title="1 of 4 branches missed.">			for (int i = 0; i &lt; batchSize &amp;&amp; inputs.hasNext(); i++) {</span>
+<span class="fc" id="L107">				batch.add(inputs.next());</span>
+			}
+<span class="fc" id="L109">			allResults.addAll(transformBatch(batch, scriptText, generators));</span>
+		}
+<span class="fc" id="L111">		return allResults;</span>
+	}
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

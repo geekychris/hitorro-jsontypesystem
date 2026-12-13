@@ -1,0 +1,154 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>DataGenerators.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">hitorro-jsontypesystem</a> &gt; <a href="index.source.html" class="el_package">com.hitorro.jsontypesystem.datamapper</a> &gt; <span class="el_source">DataGenerators.java</span></div><h1>DataGenerators.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2006-2025 Chris Collins
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the &quot;Software&quot;), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all
+ * copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED &quot;AS IS&quot;, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
+ */
+package com.hitorro.jsontypesystem.datamapper;
+
+import java.io.File;
+import java.util.concurrent.ThreadLocalRandom;
+
+/**
+ * Convenience facade over the {@link GeneratorRegistry}. Provides named methods
+ * for common generators (firstName, email, etc.) and delegates to the registry
+ * for everything else.
+ *
+ * &lt;p&gt;All convenience methods are backed by named generators in the registry.
+ * Scripts can override any default by registering a replacement generator
+ * with the same name.&lt;/p&gt;
+ */
+public class DataGenerators {
+
+	private final GeneratorRegistry registry;
+
+<span class="fc" id="L40">	public DataGenerators(File generatorsDir) {</span>
+<span class="fc" id="L41">		this.registry = new GeneratorRegistry(generatorsDir);</span>
+<span class="fc" id="L42">		registerCompositeDefaults();</span>
+<span class="fc" id="L43">	}</span>
+
+<span class="nc" id="L45">	public DataGenerators(GeneratorRegistry registry) {</span>
+<span class="nc" id="L46">		this.registry = registry;</span>
+<span class="nc" id="L47">		registerCompositeDefaults();</span>
+<span class="nc" id="L48">	}</span>
+
+	private void registerCompositeDefaults() {
+		// Composite generators that combine other generators
+<span class="pc bpc" id="L52" title="1 of 2 branches missed.">		if (!registry.has(&quot;full_name&quot;)) {</span>
+<span class="fc" id="L53">			registry.register(&quot;full_name&quot;, Generators.composite(&quot; &quot;,</span>
+<span class="fc" id="L54">					() -&gt; registry.nextString(&quot;first_names&quot;),</span>
+<span class="fc" id="L55">					() -&gt; registry.nextString(&quot;last_names&quot;)));</span>
+		}
+<span class="pc bpc" id="L57" title="1 of 2 branches missed.">		if (!registry.has(&quot;email_gen&quot;)) {</span>
+<span class="fc" id="L58">			registry.register(&quot;email_gen&quot;, () -&gt; {</span>
+<span class="fc" id="L59">				String first = registry.nextString(&quot;first_names&quot;);</span>
+<span class="fc" id="L60">				String last = registry.nextString(&quot;last_names&quot;);</span>
+<span class="fc" id="L61">				String domain = registry.nextString(&quot;email_domains&quot;);</span>
+<span class="pc bpc" id="L62" title="1 of 2 branches missed.">				first = first != null ? first.toLowerCase().replace(&quot; &quot;, &quot;&quot;) : &quot;user&quot;;</span>
+<span class="pc bpc" id="L63" title="1 of 2 branches missed.">				last = last != null ? last.toLowerCase().replace(&quot; &quot;, &quot;&quot;) : &quot;name&quot;;</span>
+<span class="pc bpc" id="L64" title="1 of 2 branches missed.">				domain = domain != null ? domain : &quot;example.com&quot;;</span>
+<span class="fc" id="L65">				return first + &quot;.&quot; + last + &quot;@&quot; + domain;</span>
+			});
+		}
+<span class="pc bpc" id="L68" title="1 of 2 branches missed.">		if (!registry.has(&quot;address&quot;)) {</span>
+<span class="fc" id="L69">			registry.register(&quot;address&quot;, Generators.composite(&quot;, &quot;,</span>
+<span class="nc" id="L70">					() -&gt; registry.nextString(&quot;streets&quot;),</span>
+<span class="nc" id="L71">					() -&gt; registry.nextString(&quot;cities&quot;)));</span>
+		}
+<span class="fc" id="L73">	}</span>
+
+	/**
+	 * Get the underlying registry for direct generator access and registration.
+	 */
+	public GeneratorRegistry getRegistry() {
+<span class="fc" id="L79">		return registry;</span>
+	}
+
+	// --- Registry shortcut: get any named generator's value ---
+
+	/**
+	 * Get the next value from a named generator, preserving its native type
+	 * (Integer, Double, String, Boolean, etc.).
+	 */
+	public Object next(String name) {
+<span class="fc" id="L89">		return registry.next(name);</span>
+	}
+
+	public String nextString(String name) {
+<span class="nc" id="L93">		return registry.nextString(name);</span>
+	}
+
+	public Generator get(String name) {
+<span class="nc" id="L97">		return registry.get(name);</span>
+	}
+
+	// --- Convenience methods (backed by named generators) ---
+
+<span class="fc" id="L102">	public String firstName() { return registry.nextString(&quot;first_names&quot;); }</span>
+<span class="fc" id="L103">	public String lastName() { return registry.nextString(&quot;last_names&quot;); }</span>
+<span class="fc" id="L104">	public String fullName() { return registry.nextString(&quot;full_name&quot;); }</span>
+<span class="fc" id="L105">	public String email() { return registry.nextString(&quot;email_gen&quot;); }</span>
+<span class="nc" id="L106">	public String phone() { return registry.nextString(&quot;phone_numbers&quot;); }</span>
+<span class="nc" id="L107">	public String city() { return registry.nextString(&quot;cities&quot;); }</span>
+<span class="nc" id="L108">	public String street() { return registry.nextString(&quot;streets&quot;); }</span>
+<span class="nc" id="L109">	public String address() { return registry.nextString(&quot;address&quot;); }</span>
+<span class="fc" id="L110">	public String product() { return registry.nextString(&quot;product_names&quot;); }</span>
+<span class="nc" id="L111">	public String company() { return registry.nextString(&quot;company_names&quot;); }</span>
+<span class="nc" id="L112">	public String lorem() { return registry.nextString(&quot;lorem&quot;); }</span>
+
+<span class="fc" id="L114">	public String uuid() { return registry.nextString(&quot;uuid&quot;); }</span>
+<span class="fc" id="L115">	public String date() { return registry.nextString(&quot;date&quot;); }</span>
+<span class="nc" id="L116">	public long timestamp() { return (long) registry.get(&quot;timestamp&quot;).next(); }</span>
+<span class="nc" id="L117">	public int seq() { return (int) registry.get(&quot;sequence&quot;).next(); }</span>
+
+	public String dateInRange(String from, String to) {
+<span class="nc" id="L120">		return Generators.dateInRange(from, to).nextString();</span>
+	}
+
+	public int intBetween(int min, int max) {
+<span class="fc" id="L124">		return ThreadLocalRandom.current().nextInt(min, max + 1);</span>
+	}
+
+	public long longBetween(long min, long max) {
+<span class="fc" id="L128">		return ThreadLocalRandom.current().nextLong(min, max + 1);</span>
+	}
+
+	public double doubleBetween(double min, double max) {
+<span class="nc" id="L132">		return min + ThreadLocalRandom.current().nextDouble() * (max - min);</span>
+	}
+
+	public boolean bool() {
+<span class="fc" id="L136">		return ThreadLocalRandom.current().nextBoolean();</span>
+	}
+
+	public String pick(String... options) {
+<span class="fc" id="L140">		return options[ThreadLocalRandom.current().nextInt(options.length)];</span>
+	}
+
+	/**
+	 * @deprecated Use {@code gen.getRegistry().get(name)} instead
+	 */
+	@Deprecated
+	public CyclingList list(String name) {
+<span class="nc" id="L148">		Generator g = registry.get(name);</span>
+<span class="nc bnc" id="L149" title="All 2 branches missed.">		if (g == null) return null;</span>
+		// Wrap the generator in a CyclingList-compatible interface for backward compat
+<span class="nc" id="L151">		return new CyclingList(java.util.List.of(&quot;use gen.next(\&quot;&quot; + name + &quot;\&quot;) instead&quot;));</span>
+	}
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

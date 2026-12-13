@@ -1,0 +1,274 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>AbstractQuestionContextGenerator.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">hitorro-jsontypesystem</a> &gt; <a href="index.source.html" class="el_package">com.hitorro.basetext.maxentclassifier</a> &gt; <span class="el_source">AbstractQuestionContextGenerator.java</span></div><h1>AbstractQuestionContextGenerator.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2006-2025 Chris Collins
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the &quot;Software&quot;), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all
+ * copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED &quot;AS IS&quot;, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
+ */
+package com.hitorro.basetext.maxentclassifier;
+
+import com.hitorro.basetext.classifier.GeneratorInterface;
+import com.hitorro.language.HTJWNLDictionary;
+import opennlp.tools.parser.Parse;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Set;
+import java.util.regex.Pattern;
+
+
+<span class="nc" id="L35">public abstract class AbstractQuestionContextGenerator implements GeneratorInterface {</span>
+<span class="nc" id="L36">    protected static final Pattern falseHeadsPattern = Pattern.compile(&quot;^(name|type|kind|sort|form|one|breed|names|variety)$&quot;);</span>
+<span class="nc" id="L37">    protected static final Pattern copulaPattern = Pattern.compile(&quot;^(is|are|'s|were|was|will)$&quot;);</span>
+<span class="nc" id="L38">    protected static final Pattern queryWordPattern = Pattern.compile(&quot;^(who|what|when|where|why|how|whom|which|name)$&quot;);</span>
+<span class="nc" id="L39">    protected static final Pattern useFocusNounPattern = Pattern.compile(&quot;^(who|what|which|name)$&quot;);</span>
+<span class="nc" id="L40">    protected static final Pattern howModifierTagPattern = Pattern.compile(&quot;^(JJ|RB)&quot;);</span>
+<span class="nc" id="L41">    protected HTJWNLDictionary dict = HTJWNLDictionary.me.get();</span>
+
+    public abstract String[] getContext(Parse query);
+
+    protected boolean isQueryWord(String word) {
+<span class="nc" id="L46">        return (queryWordPattern.matcher(word).matches());</span>
+    }
+
+    protected int movePastPrep(int i, Parse[] toks) {
+<span class="nc bnc" id="L50" title="All 6 branches missed.">        if (i &lt; toks.length &amp;&amp; (toks[i].toString().equals(&quot;of&quot;) || toks[i].toString().equals(&quot;for&quot;))) {</span>
+<span class="nc" id="L51">            i++;</span>
+        }
+<span class="nc" id="L53">        return (i);</span>
+    }
+
+    protected int movePastOf(int i, Parse[] toks) {
+<span class="nc bnc" id="L57" title="All 4 branches missed.">        if (i &lt; toks.length &amp;&amp; toks[i].toString().equals(&quot;of&quot;)) {</span>
+<span class="nc" id="L58">            i++;</span>
+        }
+<span class="nc" id="L60">        return (i);</span>
+    }
+
+    protected int movePastCopula(int i, Parse[] toks) {
+<span class="nc bnc" id="L64" title="All 4 branches missed.">        if (i &lt; toks.length &amp;&amp; toks[i].getType().startsWith(&quot;V&quot;)) {</span>
+<span class="nc bnc" id="L65" title="All 2 branches missed.">            if (copulaPattern.matcher(toks[i].toString()).matches()) {</span>
+<span class="nc" id="L66">                i++;</span>
+            }
+        }
+<span class="nc" id="L69">        return (i);</span>
+    }
+
+
+    protected Parse[] getNounPhrases(Parse parse) {
+<span class="nc" id="L74">        List&lt;Parse&gt; nps = new ArrayList&lt;Parse&gt;(10);</span>
+<span class="nc" id="L75">        List&lt;Parse&gt; parts = new ArrayList&lt;Parse&gt;();</span>
+<span class="nc" id="L76">        parts.add(parse);</span>
+<span class="nc bnc" id="L77" title="All 2 branches missed.">        while (parts.size() &gt; 0) {</span>
+<span class="nc" id="L78">            List&lt;Parse&gt; newParts = new ArrayList&lt;Parse&gt;();</span>
+<span class="nc bnc" id="L79" title="All 2 branches missed.">            for (int pi = 0, pn = parts.size(); pi &lt; pn; pi++) {</span>
+<span class="nc" id="L80">                Parse cp = parts.get(pi);</span>
+<span class="nc bnc" id="L81" title="All 4 branches missed.">                if (cp.getType().equals(&quot;NP&quot;) &amp;&amp; cp.isFlat()) {</span>
+<span class="nc" id="L82">                    nps.add(cp);</span>
+<span class="nc bnc" id="L83" title="All 2 branches missed.">                } else if (!cp.isPosTag()) {</span>
+<span class="nc" id="L84">                    newParts.addAll(Arrays.asList(cp.getChildren()));</span>
+                }
+            }
+<span class="nc" id="L87">            parts = newParts;</span>
+<span class="nc" id="L88">        }</span>
+<span class="nc" id="L89">        return nps.toArray(new Parse[nps.size()]);</span>
+    }
+
+    protected Parse getContainingNounPhrase(Parse token) {
+<span class="nc" id="L93">        Parse parent = token.getParent();</span>
+<span class="nc bnc" id="L94" title="All 2 branches missed.">        if (parent.getType().equals(&quot;NP&quot;)) {</span>
+<span class="nc" id="L95">            return parent;</span>
+        }
+<span class="nc" id="L97">        return null;</span>
+    }
+
+    protected int getTokenIndexFollowingPhrase(Parse p, Parse[] toks) {
+<span class="nc" id="L101">        Parse[] ptok = p.getTagNodes();</span>
+<span class="nc" id="L102">        Parse lastToken = ptok[ptok.length - 1];</span>
+<span class="nc bnc" id="L103" title="All 2 branches missed.">        for (int ti = 0, tl = toks.length; ti &lt; tl; ti++) {</span>
+<span class="nc bnc" id="L104" title="All 2 branches missed.">            if (toks[ti] == lastToken) {</span>
+<span class="nc" id="L105">                return (ti + 1);</span>
+            }
+        }
+<span class="nc" id="L108">        return (toks.length);</span>
+    }
+
+
+    protected Parse findFocusNounPhrase(String queryWord, int qwi, Parse[] toks) {
+<span class="nc bnc" id="L113" title="All 2 branches missed.">        if (queryWord.equals(&quot;who&quot;)) {</span>
+<span class="nc" id="L114">            int npStart = movePastCopula(qwi + 1, toks);</span>
+<span class="nc bnc" id="L115" title="All 2 branches missed.">            if (npStart &gt;= toks.length) {</span>
+<span class="nc" id="L116">                return null;</span>
+            }
+<span class="nc bnc" id="L118" title="All 2 branches missed.">            if (npStart &gt; qwi + 1) { // check to ensure there is a copula</span>
+<span class="nc" id="L119">                Parse np = getContainingNounPhrase(toks[npStart]);</span>
+<span class="nc bnc" id="L120" title="All 2 branches missed.">                if (np != null) {</span>
+<span class="nc" id="L121">                    return (np);</span>
+                }
+            }
+<span class="nc bnc" id="L124" title="All 2 branches missed.">        } else if (queryWord.equals(&quot;what&quot;)) {</span>
+<span class="nc" id="L125">            int npStart = movePastCopula(qwi + 1, toks);</span>
+<span class="nc bnc" id="L126" title="All 2 branches missed.">            if (npStart &gt;= toks.length) {</span>
+<span class="nc" id="L127">                return null;</span>
+            }
+<span class="nc" id="L129">            Parse np = getContainingNounPhrase(toks[npStart]);</span>
+            //removed copula case
+<span class="nc bnc" id="L131" title="All 2 branches missed.">            if (np != null) {</span>
+<span class="nc" id="L132">                Parse head = np.getHead();</span>
+<span class="nc bnc" id="L133" title="All 2 branches missed.">                if (falseHeadsPattern.matcher(head.toString()).matches()) {</span>
+<span class="nc" id="L134">                    npStart += np.getChildren().length;</span>
+<span class="nc" id="L135">                    int np2Start = movePastPrep(npStart, toks);</span>
+<span class="nc bnc" id="L136" title="All 2 branches missed.">                    if (np2Start &gt; npStart) {</span>
+<span class="nc" id="L137">                        Parse snp = getContainingNounPhrase(toks[np2Start]);</span>
+<span class="nc bnc" id="L138" title="All 2 branches missed.">                        if (snp != null) {</span>
+<span class="nc" id="L139">                            return (snp);</span>
+                        }
+                    }
+                }
+<span class="nc" id="L143">                return (np);</span>
+            }
+<span class="nc bnc" id="L145" title="All 2 branches missed.">        } else if (queryWord.equals(&quot;which&quot;)) {</span>
+            //check for false query words like which VBD
+<span class="nc" id="L147">            int npStart = movePastCopula(qwi + 1, toks);</span>
+<span class="nc bnc" id="L148" title="All 2 branches missed.">            if (npStart &gt;= toks.length) {</span>
+<span class="nc" id="L149">                return null;</span>
+            }
+<span class="nc bnc" id="L151" title="All 2 branches missed.">            if (npStart &gt; qwi + 1) {</span>
+<span class="nc" id="L152">                return (getContainingNounPhrase(toks[npStart]));</span>
+            } else {
+<span class="nc" id="L154">                npStart = movePastOf(qwi + 1, toks);</span>
+<span class="nc" id="L155">                return (getContainingNounPhrase(toks[npStart]));</span>
+            }
+<span class="nc bnc" id="L157" title="All 2 branches missed.">        } else if (queryWord.equals(&quot;how&quot;)) {</span>
+<span class="nc bnc" id="L158" title="All 2 branches missed.">            if (qwi + 1 &lt; toks.length) {</span>
+<span class="nc" id="L159">                return (getContainingNounPhrase(toks[qwi + 1]));</span>
+            }
+<span class="nc bnc" id="L161" title="All 4 branches missed.">        } else if (qwi == 0 &amp;&amp; queryWord.equals(&quot;name&quot;)) {</span>
+<span class="nc" id="L162">            int npStart = qwi + 1;</span>
+<span class="nc bnc" id="L163" title="All 2 branches missed.">            if (npStart &gt;= toks.length) {</span>
+<span class="nc" id="L164">                return null;</span>
+            }
+<span class="nc" id="L166">            Parse np = getContainingNounPhrase(toks[npStart]);</span>
+<span class="nc bnc" id="L167" title="All 2 branches missed.">            if (np != null) {</span>
+<span class="nc" id="L168">                Parse head = np.getHead();</span>
+<span class="nc bnc" id="L169" title="All 2 branches missed.">                if (falseHeadsPattern.matcher(head.toString()).matches()) {</span>
+<span class="nc" id="L170">                    npStart += np.getChildren().length;</span>
+<span class="nc" id="L171">                    int np2Start = movePastPrep(npStart, toks);</span>
+<span class="nc bnc" id="L172" title="All 2 branches missed.">                    if (np2Start &gt; npStart) {</span>
+<span class="nc" id="L173">                        Parse snp = getContainingNounPhrase(toks[np2Start]);</span>
+<span class="nc bnc" id="L174" title="All 2 branches missed.">                        if (snp != null) {</span>
+<span class="nc" id="L175">                            return (snp);</span>
+                        }
+                    }
+                }
+<span class="nc" id="L179">                return (np);</span>
+            }
+        }
+<span class="nc" id="L182">        return (null);</span>
+    }
+
+    public String[] getLemmas(Parse np) {
+<span class="nc" id="L186">        String word = np.getHead().toString().toLowerCase();</span>
+
+<span class="nc" id="L188">        return dict.getLemmas(word, &quot;NN&quot;);</span>
+    }
+
+    protected void generateWordNetFeatures(Parse focusNoun, List&lt;String&gt; features) {
+
+<span class="nc" id="L193">        Parse[] toks = focusNoun.getTagNodes();</span>
+<span class="nc bnc" id="L194" title="All 2 branches missed.">        if (toks[toks.length - 1].getType().startsWith(&quot;NNP&quot;)) {</span>
+<span class="nc" id="L195">            return;</span>
+        }
+        //check wordnet
+<span class="nc" id="L198">        Set&lt;String&gt; synsets = dict.getSynsetSet(focusNoun);</span>
+
+<span class="nc bnc" id="L200" title="All 2 branches missed.">        for (String synset : synsets) {</span>
+<span class="nc" id="L201">            features.add(&quot;s=&quot; + synset);</span>
+<span class="nc" id="L202">        }</span>
+<span class="nc" id="L203">    }</span>
+
+    protected void generateWordFeatures(Parse focusNoun, List&lt;String&gt; features) {
+<span class="nc" id="L206">        Parse[] toks = focusNoun.getTagNodes();</span>
+<span class="nc" id="L207">        int nsi = 0;</span>
+<span class="nc bnc" id="L208" title="All 2 branches missed.">        for (; nsi &lt; toks.length - 1; nsi++) {</span>
+<span class="nc" id="L209">            features.add(&quot;mw=&quot; + toks[nsi]);</span>
+<span class="nc" id="L210">            features.add(&quot;mt=&quot; + toks[nsi].getType());</span>
+        }
+<span class="nc" id="L212">        features.add(&quot;hw=&quot; + toks[nsi]);</span>
+<span class="nc" id="L213">        features.add(&quot;ht=&quot; + toks[nsi].getType());</span>
+<span class="nc" id="L214">    }</span>
+
+
+    protected void getQueryWordAndFocalNoun(Parse focalNoun, String queryWord, final List&lt;String&gt; features, final Parse[] nps, final Parse[] toks) {
+<span class="nc" id="L218">        int fnEnd = 0;</span>
+<span class="nc" id="L219">        int i = 0;</span>
+<span class="nc" id="L220">        boolean fnIsLast = false;</span>
+<span class="nc bnc" id="L221" title="All 2 branches missed.">        for (; i &lt; toks.length; i++) {</span>
+<span class="nc" id="L222">            String tok = toks[i].toString().toLowerCase();</span>
+<span class="nc bnc" id="L223" title="All 2 branches missed.">            if (isQueryWord(tok)) {</span>
+<span class="nc" id="L224">                queryWord = tok;</span>
+<span class="nc" id="L225">                focalNoun = findFocusNounPhrase(queryWord, i, toks);</span>
+<span class="nc bnc" id="L226" title="All 4 branches missed.">                if (tok.equals(&quot;how&quot;) &amp;&amp; i + 1 &lt; toks.length) {</span>
+<span class="nc bnc" id="L227" title="All 2 branches missed.">                    if (howModifierTagPattern.matcher(toks[i + 1].getType()).find()) {</span>
+<span class="nc" id="L228">                        queryWord = tok + &quot;_&quot; + toks[i + 1].toString();</span>
+                    }
+                }
+<span class="nc bnc" id="L231" title="All 2 branches missed.">                if (focalNoun != null) {</span>
+<span class="nc" id="L232">                    fnEnd = getTokenIndexFollowingPhrase(focalNoun, toks);</span>
+                }
+<span class="nc bnc" id="L234" title="All 4 branches missed.">                if (focalNoun != null &amp;&amp; focalNoun.equals(nps[nps.length - 1])) {</span>
+<span class="nc" id="L235">                    fnIsLast = true;</span>
+                }
+                break;
+            }
+        }
+<span class="nc" id="L240">        int ri = i + 1;</span>
+<span class="nc bnc" id="L241" title="All 2 branches missed.">        if (focalNoun != null) {</span>
+<span class="nc" id="L242">            ri = fnEnd + 1;</span>
+        }
+<span class="nc bnc" id="L244" title="All 2 branches missed.">        for (; ri &lt; toks.length; ri++) {</span>
+<span class="nc" id="L245">            features.add(&quot;rw=&quot; + toks[ri].toString());</span>
+        }
+<span class="nc bnc" id="L247" title="All 2 branches missed.">        if (queryWord != null) {</span>
+<span class="nc" id="L248">            features.add(&quot;qw=&quot; + queryWord);</span>
+<span class="nc" id="L249">            String verb = null;</span>
+            //skip first verb for some query words like how much
+<span class="nc bnc" id="L251" title="All 2 branches missed.">            for (int vi = i + 1; vi &lt; toks.length; vi++) {</span>
+<span class="nc" id="L252">                String tag = toks[vi].getType();</span>
+<span class="nc bnc" id="L253" title="All 4 branches missed.">                if (tag != null &amp;&amp; tag.startsWith(&quot;V&quot;)) {</span>
+<span class="nc" id="L254">                    verb = toks[vi].toString();</span>
+<span class="nc" id="L255">                    break;</span>
+                }
+            }
+<span class="nc bnc" id="L258" title="All 2 branches missed.">            if (focalNoun == null) {</span>
+<span class="nc" id="L259">                features.add(&quot;qw_verb=&quot; + queryWord + &quot;_&quot; + verb);</span>
+<span class="nc" id="L260">                features.add(&quot;verb=&quot; + verb);</span>
+<span class="nc" id="L261">                features.add(&quot;fn=null&quot;);</span>
+<span class="nc bnc" id="L262" title="All 2 branches missed.">            } else if (useFocusNounPattern.matcher(queryWord).matches()) {</span>
+<span class="nc" id="L263">                generateWordFeatures(focalNoun, features);</span>
+<span class="nc" id="L264">                generateWordNetFeatures(focalNoun, features);</span>
+            }
+<span class="nc bnc" id="L266" title="All 2 branches missed.">            if (fnIsLast) {</span>
+<span class="nc" id="L267">                features.add(&quot;fnIsLast=&quot; + fnIsLast);</span>
+            }
+        }
+<span class="nc" id="L270">    }</span>
+
+
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

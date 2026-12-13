@@ -1,0 +1,195 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>JVSValidator.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">hitorro-jsontypesystem</a> &gt; <a href="index.source.html" class="el_package">com.hitorro.jsontypesystem</a> &gt; <span class="el_source">JVSValidator.java</span></div><h1>JVSValidator.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2006-2025 Chris Collins
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the &quot;Software&quot;), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all
+ * copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED &quot;AS IS&quot;, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
+ */
+package com.hitorro.jsontypesystem;
+
+import tools.jackson.databind.JsonNode;
+import com.hitorro.util.typesystem.TypeFieldDataType;
+
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import com.hitorro.util.json.JsonValues;
+
+/**
+ * Validates a JVS document against a Type definition.
+ * Reports missing fields, type mismatches, and unexpected fields.
+ */
+<span class="nc" id="L39">public class JVSValidator {</span>
+
+<span class="fc" id="L41">	public enum Level { INFO, WARNING, ERROR }</span>
+
+<span class="fc" id="L43">	public record Violation(String path, String message, Level level) {</span>
+		@Override
+		public String toString() {
+<span class="fc" id="L46">			return String.format(&quot;[%s] %s: %s&quot;, level, path, message);</span>
+		}
+	}
+
+	/**
+	 * Validate a JVS document against a Type object.
+	 */
+	public static List&lt;Violation&gt; validate(JVS doc, Type type) {
+<span class="fc" id="L54">		return validateAgainstDefinition(doc, type.getMetaNode());</span>
+	}
+
+	/**
+	 * Validate a JVS document against a raw type definition JsonNode.
+	 * Does not require Type.init() or JsonTypeSystem.
+	 */
+	public static List&lt;Violation&gt; validateAgainstDefinition(JVS doc, JsonNode typeDef) {
+<span class="fc" id="L62">		var violations = new ArrayList&lt;Violation&gt;();</span>
+<span class="fc" id="L63">		JsonNode root = doc.getJsonNode();</span>
+<span class="fc" id="L64">		validateFields(root, typeDef, &quot;&quot;, violations);</span>
+<span class="pc bpc" id="L65" title="1 of 2 branches missed.">		String typeName = typeDef.has(&quot;name&quot;) ? JsonValues.asText(typeDef.get(&quot;name&quot;)) : &quot;unknown&quot;;</span>
+<span class="fc" id="L66">		checkExtraFields(root, typeDef, &quot;&quot;, typeName, violations);</span>
+<span class="fc" id="L67">		return violations;</span>
+	}
+
+	public static final String report(JVS doc, Type type) {
+<span class="fc" id="L71">		return reportAgainstDefinition(doc, type.getMetaNode());</span>
+	}
+
+	public static final String reportAgainstDefinition(JVS doc, JsonNode typeDef) {
+<span class="fc" id="L75">		var violations = validateAgainstDefinition(doc, typeDef);</span>
+<span class="pc bpc" id="L76" title="1 of 2 branches missed.">		String typeName = typeDef.has(&quot;name&quot;) ? JsonValues.asText(typeDef.get(&quot;name&quot;)) : &quot;unknown&quot;;</span>
+<span class="pc bpc" id="L77" title="1 of 2 branches missed.">		if (violations.isEmpty()) {</span>
+<span class="nc" id="L78">			return &quot;OK — document is valid for type: &quot; + typeName;</span>
+		}
+<span class="fc" id="L80">		var sb = new StringBuilder();</span>
+<span class="fc" id="L81">		sb.append(violations.size()).append(&quot; violation(s) for type &quot;).append(typeName).append(&quot;:\n&quot;);</span>
+<span class="fc bfc" id="L82" title="All 2 branches covered.">		for (Violation v : violations) {</span>
+<span class="fc" id="L83">			sb.append(&quot;  &quot;).append(v).append(&quot;\n&quot;);</span>
+<span class="fc" id="L84">		}</span>
+<span class="fc" id="L85">		return sb.toString();</span>
+	}
+
+	private static void validateFields(JsonNode node, JsonNode typeDef, String prefix, List&lt;Violation&gt; violations) {
+<span class="pc bpc" id="L89" title="2 of 4 branches missed.">		if (typeDef == null || !typeDef.has(&quot;fields&quot;)) return;</span>
+
+<span class="fc" id="L91">		JsonNode fieldsNode = typeDef.get(&quot;fields&quot;);</span>
+<span class="pc bpc" id="L92" title="1 of 2 branches missed.">		if (!fieldsNode.isArray()) return;</span>
+
+<span class="fc bfc" id="L94" title="All 2 branches covered.">		for (JsonNode fieldDef : fieldsNode) {</span>
+<span class="pc bpc" id="L95" title="1 of 2 branches missed.">			String fieldName = fieldDef.has(&quot;name&quot;) ? JsonValues.asText(fieldDef.get(&quot;name&quot;)) : null;</span>
+<span class="pc bpc" id="L96" title="1 of 2 branches missed.">			if (fieldName == null) continue;</span>
+
+<span class="pc bpc" id="L98" title="1 of 2 branches missed.">			String path = prefix.isEmpty() ? fieldName : prefix + &quot;.&quot; + fieldName;</span>
+<span class="pc bpc" id="L99" title="1 of 4 branches missed.">			boolean isDynamic = fieldDef.has(&quot;dynamic&quot;) &amp;&amp; !fieldDef.get(&quot;dynamic&quot;).isNull();</span>
+<span class="pc bpc" id="L100" title="1 of 4 branches missed.">			boolean isVector = fieldDef.has(&quot;vector&quot;) &amp;&amp; JsonValues.asBoolean(fieldDef.get(&quot;vector&quot;));</span>
+
+			// Skip dynamic fields — they're computed, not stored
+<span class="fc bfc" id="L103" title="All 2 branches covered.">			if (isDynamic) continue;</span>
+
+<span class="fc" id="L105">			JsonNode value = node.get(fieldName);</span>
+
+			// Missing field
+<span class="fc bfc" id="L108" title="All 4 branches covered.">			if (value == null || value.isNull()) {</span>
+<span class="fc" id="L109">				violations.add(new Violation(path, &quot;missing field&quot;, Level.WARNING));</span>
+<span class="fc" id="L110">				continue;</span>
+			}
+
+			// Vector check
+<span class="pc bpc" id="L114" title="1 of 4 branches missed.">			if (isVector &amp;&amp; !value.isArray()) {</span>
+<span class="fc" id="L115">				violations.add(new Violation(path, &quot;expected array (vector) but got &quot; + value.getNodeType(), Level.ERROR));</span>
+<span class="fc" id="L116">				continue;</span>
+			}
+<span class="pc bpc" id="L118" title="1 of 4 branches missed.">			if (!isVector &amp;&amp; value.isArray()) {</span>
+<span class="fc" id="L119">				violations.add(new Violation(path, &quot;expected scalar but got array&quot;, Level.ERROR));</span>
+<span class="fc" id="L120">				continue;</span>
+			}
+
+			// Primitive type check
+<span class="pc bpc" id="L124" title="1 of 2 branches missed.">			String fieldTypeName = fieldDef.has(&quot;type&quot;) ? JsonValues.asText(fieldDef.get(&quot;type&quot;)) : null;</span>
+<span class="pc bpc" id="L125" title="2 of 4 branches missed.">			if (fieldTypeName != null &amp;&amp; !isVector) {</span>
+<span class="fc" id="L126">				checkPrimitiveType(path, value, fieldTypeName, violations);</span>
+			}
+
+			// Constraint checks (minLength/maxLength/pattern/enum/minimum/maximum/format).
+			// Applied to scalars only — vector element constraints are a future enhancement.
+<span class="pc bpc" id="L131" title="1 of 2 branches missed.">			if (!isVector) {</span>
+<span class="fc" id="L132">				FieldConstraints.check(path, value, fieldDef, violations);</span>
+			}
+<span class="fc" id="L134">		}</span>
+<span class="fc" id="L135">	}</span>
+
+	private static void checkPrimitiveType(String path, JsonNode value, String typeName, List&lt;Violation&gt; violations) {
+		// Normalize type name
+<span class="pc bpc" id="L139" title="1 of 2 branches missed.">		String normalized = typeName.startsWith(&quot;core_&quot;) ? typeName.substring(5) : typeName;</span>
+
+<span class="pc bpc" id="L141" title="3 of 5 branches missed.">		switch (normalized) {</span>
+			case &quot;string&quot; -&gt; {
+<span class="pc bpc" id="L143" title="1 of 4 branches missed.">				if (!value.isString() &amp;&amp; !value.isObject()) {</span>
+<span class="fc" id="L144">					violations.add(new Violation(path, &quot;expected string but got &quot; + value.getNodeType(), Level.ERROR));</span>
+				}
+			}
+			case &quot;long&quot;, &quot;int&quot; -&gt; {
+<span class="fc bfc" id="L148" title="All 2 branches covered.">				if (!value.isNumber()) {</span>
+<span class="fc" id="L149">					violations.add(new Violation(path, &quot;expected number but got &quot; + value.getNodeType(), Level.ERROR));</span>
+				}
+			}
+			case &quot;boolean&quot; -&gt; {
+<span class="nc bnc" id="L153" title="All 2 branches missed.">				if (!value.isBoolean()) {</span>
+<span class="nc" id="L154">					violations.add(new Violation(path, &quot;expected boolean but got &quot; + value.getNodeType(), Level.ERROR));</span>
+				}
+			}
+			case &quot;date&quot; -&gt; {
+<span class="nc bnc" id="L158" title="All 2 branches missed.">				if (!value.isString()) {</span>
+<span class="nc" id="L159">					violations.add(new Violation(path, &quot;expected date string but got &quot; + value.getNodeType(), Level.ERROR));</span>
+				}
+			}
+			// Composite types (id, mls, dates, etc.) are objects — no primitive check needed
+		}
+<span class="fc" id="L164">	}</span>
+
+	private static void checkExtraFields(JsonNode node, JsonNode typeDef, String prefix, String typeName, List&lt;Violation&gt; violations) {
+<span class="pc bpc" id="L167" title="1 of 2 branches missed.">		if (!node.isObject()) return;</span>
+
+<span class="fc" id="L169">		var knownFields = getKnownFieldNames(typeDef);</span>
+		// Also allow common metadata fields
+<span class="fc" id="L171">		knownFields.add(&quot;type&quot;);</span>
+
+<span class="fc" id="L173">		Iterator&lt;String&gt; fieldNames = node.propertyNames().iterator();</span>
+<span class="fc bfc" id="L174" title="All 2 branches covered.">		while (fieldNames.hasNext()) {</span>
+<span class="fc" id="L175">			String name = fieldNames.next();</span>
+<span class="fc bfc" id="L176" title="All 2 branches covered.">			if (!knownFields.contains(name)) {</span>
+<span class="pc bpc" id="L177" title="1 of 2 branches missed.">				String path = prefix.isEmpty() ? name : prefix + &quot;.&quot; + name;</span>
+<span class="fc" id="L178">				violations.add(new Violation(path, &quot;field not defined in type '&quot; + typeName + &quot;'&quot;, Level.INFO));</span>
+			}
+<span class="fc" id="L180">		}</span>
+<span class="fc" id="L181">	}</span>
+
+	private static Set&lt;String&gt; getKnownFieldNames(JsonNode typeDef) {
+<span class="fc" id="L184">		var names = new HashSet&lt;String&gt;();</span>
+<span class="pc bpc" id="L185" title="3 of 6 branches missed.">		if (typeDef != null &amp;&amp; typeDef.has(&quot;fields&quot;) &amp;&amp; typeDef.get(&quot;fields&quot;).isArray()) {</span>
+<span class="fc bfc" id="L186" title="All 2 branches covered.">			for (JsonNode fieldDef : typeDef.get(&quot;fields&quot;)) {</span>
+<span class="pc bpc" id="L187" title="1 of 2 branches missed.">				if (fieldDef.has(&quot;name&quot;)) {</span>
+<span class="fc" id="L188">					names.add(JsonValues.asText(fieldDef.get(&quot;name&quot;)));</span>
+				}
+<span class="fc" id="L190">			}</span>
+		}
+<span class="fc" id="L192">		return names;</span>
+	}
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

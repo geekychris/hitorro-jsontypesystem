@@ -1,0 +1,121 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ExecutionBuilder.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">hitorro-jsontypesystem</a> &gt; <a href="index.source.html" class="el_package">com.hitorro.jsontypesystem.executors</a> &gt; <span class="el_source">ExecutionBuilder.java</span></div><h1>ExecutionBuilder.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2006-2025 Chris Collins
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the &quot;Software&quot;), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all
+ * copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED &quot;AS IS&quot;, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
+ */
+package com.hitorro.jsontypesystem.executors;
+
+import com.hitorro.jsontypesystem.Field;
+import com.hitorro.jsontypesystem.Group;
+import com.hitorro.jsontypesystem.Type;
+import com.hitorro.jsontypesystem.TypeVisitor;
+import com.hitorro.util.json.keys.propaccess.Propaccess;
+
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Stack;
+
+public class ExecutionBuilder&lt;E extends ExecutorAction&gt; implements TypeVisitor&lt;ExecutionBuilder&gt; {
+    ExecutionRow row;
+    /**
+     * Dedup key for the compiled sub-tree at each path. Keyed by the
+     * full propaccess string (e.g. {@code title.mls}, {@code body.mls},
+     * {@code description.mls}) — NOT by {@link Field} identity — because
+     * the same Field instance is intentionally shared across multiple
+     * paths when a Type has more than one field of the same sub-Type
+     * (all three {@code core_mls}-typed fields on {@code sysobject}
+     * share the same {@code mls} Field instance from {@code core_mls}).
+     * Keying by identity dedup'd them prematurely and silently no-op'd
+     * enrichment on every path but the first-encountered.
+     */
+<span class="fc" id="L47">    private Map&lt;String, ExecutionNode&gt; executors = new HashMap&lt;&gt;();</span>
+    private ExecutorFactory&lt;E&gt; factory;
+<span class="fc" id="L49">    private ExecutionNode&lt;E&gt; root = new ExecutionNode&lt;&gt;(null);</span>
+<span class="fc" id="L50">    private ExecutionNode&lt;E&gt; curr = root;</span>
+<span class="fc" id="L51">    private Stack&lt;ExecutionNode&gt; execStack = new Stack&lt;&gt;();</span>
+
+<span class="fc" id="L53">    public ExecutionBuilder(ExecutorFactory&lt;E&gt; factory) {</span>
+<span class="fc" id="L54">        this.factory = factory;</span>
+<span class="fc" id="L55">    }</span>
+
+    public ExecutionNode getExecutor() {
+<span class="fc" id="L58">        return root;</span>
+    }
+
+    public int finalizeNode() {
+<span class="fc" id="L62">        int count = root.finalizeNode();</span>
+<span class="fc" id="L63">        executors = null; // no longer needed after finalization</span>
+<span class="fc" id="L64">        return count;</span>
+    }
+
+    @Override
+    public void enterType(final Type type, final Propaccess path) {
+
+<span class="fc" id="L70">    }</span>
+
+    @Override
+    public void leaveType(final Type type, final Propaccess path) {
+
+<span class="fc" id="L75">    }</span>
+
+    @Override
+    public void enterGroup(final Field field, Group group, final Propaccess path) {
+<span class="fc" id="L79">        E action = factory.getNew(field, group, path);</span>
+<span class="fc" id="L80">        curr.addAction(action);</span>
+<span class="fc" id="L81">    }</span>
+
+    @Override
+    public void leaveGroup(final Field field, Group group, final Propaccess path) {
+
+<span class="fc" id="L86">    }</span>
+
+    @Override
+    public boolean enterField(final Field field, final Propaccess path) {
+<span class="fc" id="L90">        boolean visit = true;</span>
+<span class="fc" id="L91">        execStack.push(curr);</span>
+<span class="fc" id="L92">        row = curr.addField(field);</span>
+        // Snapshot the path — the visitor mutates Propaccess between calls,
+        // so we must copy the string value before caching.
+<span class="fc" id="L95">        String key = path.getPath();</span>
+<span class="fc" id="L96">        curr = executors.get(key);</span>
+<span class="pc bpc" id="L97" title="1 of 2 branches missed.">        if (curr == null) {</span>
+<span class="fc" id="L98">            curr = new ExecutionNode&lt;&gt;(field);</span>
+<span class="fc" id="L99">            executors.put(key, curr);</span>
+        } else {
+<span class="nc" id="L101">            visit = false;</span>
+        }
+<span class="fc" id="L103">        row.setNode(curr);</span>
+<span class="fc" id="L104">        return visit;</span>
+    }
+
+    public ExecutionRow getTempRow() {
+<span class="nc" id="L108">        return row;</span>
+    }
+
+    public ExecutionNode getCurrentNode() {
+<span class="fc" id="L112">        return curr;</span>
+    }
+
+    @Override
+    public void leaveField(final Field type, final Propaccess path) {
+<span class="fc" id="L117">        curr.setNotShell();</span>
+<span class="fc" id="L118">        curr = execStack.pop();</span>
+<span class="fc" id="L119">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>GroupNameFilter.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">hitorro-jsontypesystem</a> &gt; <a href="index.source.html" class="el_package">com.hitorro.jsontypesystem.grouppredicates</a> &gt; <span class="el_source">GroupNameFilter.java</span></div><h1>GroupNameFilter.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2006-2025 Chris Collins
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the &quot;Software&quot;), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all
+ * copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED &quot;AS IS&quot;, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
+ */
+package com.hitorro.jsontypesystem.grouppredicates;
+
+import com.hitorro.jsontypesystem.Group;
+
+import java.util.function.Predicate;
+
+public class GroupNameFilter implements Predicate&lt;Group&gt; {
+    // Raw Predicate declarations retained for compatibility with
+    // BaseProjectionFactoryMapper.predicate, which is typed Predicate&lt;BaseT&gt; (BaseT is Group's
+    // supertype, so the actual runtime instance works — but the compile-time types wouldn't line
+    // up if we tightened these to Predicate&lt;Group&gt;).  Making them `final` is the useful
+    // immutability win; the wider typing cleanup requires refactoring the visitor's predicate
+    // parameter shape and is deferred.
+<span class="fc" id="L35">    @SuppressWarnings(&quot;rawtypes&quot;) public static final Predicate indexFilter       = new GroupNameFilter(&quot;index&quot;);</span>
+<span class="fc" id="L36">    @SuppressWarnings(&quot;rawtypes&quot;) public static final Predicate enrichFilter      = new GroupNameFilter(&quot;enrich&quot;);</span>
+<span class="fc" id="L37">    @SuppressWarnings(&quot;rawtypes&quot;) public static final Predicate redactFilter      = new GroupNameFilter(&quot;redact&quot;);</span>
+<span class="fc" id="L38">    @SuppressWarnings(&quot;rawtypes&quot;) public static final Predicate validateFilter    = new GroupNameFilter(&quot;validate&quot;);</span>
+<span class="fc" id="L39">    @SuppressWarnings(&quot;rawtypes&quot;) public static final Predicate fingerprintFilter = new GroupNameFilter(&quot;fingerprint&quot;);</span>
+<span class="fc" id="L40">    @SuppressWarnings(&quot;rawtypes&quot;) public static final Predicate materializeFilter = new GroupNameFilter(&quot;materialize&quot;);</span>
+<span class="fc" id="L41">    @SuppressWarnings(&quot;rawtypes&quot;) public static final Predicate i18nFilter        = new GroupNameFilter(&quot;i18n&quot;);</span>
+<span class="fc" id="L42">    @SuppressWarnings(&quot;rawtypes&quot;) public static final Predicate vectorizeFilter   = new GroupNameFilter(&quot;vectorize&quot;);</span>
+    private String name;
+
+<span class="fc" id="L45">    public GroupNameFilter(String name) {</span>
+<span class="fc" id="L46">        this.name = name;</span>
+<span class="fc" id="L47">    }</span>
+
+    @Override
+    public boolean test(final Group group) {
+<span class="fc" id="L51">        return name.equals(group.getName());</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

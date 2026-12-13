@@ -1,0 +1,174 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>Models.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">hitorro-jsontypesystem</a> &gt; <a href="index.source.html" class="el_package">com.hitorro.language</a> &gt; <span class="el_source">Models.java</span></div><h1>Models.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2006-2025 Chris Collins
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the &quot;Software&quot;), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all
+ * copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED &quot;AS IS&quot;, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
+ */
+package com.hitorro.language;
+
+import com.hitorro.basetext.maxentclassifier.AnswerTypeClassifier;
+import com.hitorro.basetext.maxentclassifier.BaseClassifier;
+import com.hitorro.util.core.Log;
+import com.hitorro.util.core.events.cache.HashCache;
+import com.hitorro.util.core.events.cache.PooledObjectCache;
+import com.hitorro.util.core.iterator.Mapper;
+import com.hitorro.util.core.iterator.mappers.BaseMapper;
+import opennlp.tools.doccat.DoccatModel;
+import opennlp.tools.namefind.TokenNameFinderModel;
+import opennlp.tools.parser.ParserModel;
+import opennlp.tools.postag.POSModel;
+import opennlp.tools.sentdetect.SentenceModel;
+import opennlp.tools.tokenize.TokenizerModel;
+
+import java.io.IOException;
+
+<span class="nc" id="L40">public class Models {</span>
+<span class="nc" id="L41">    public static HashCache&lt;com.hitorro.language.IsoLanguage, TokenNameFinderModel&gt; person = new HashCache(new NameFinderMapper(&quot;person&quot;));</span>
+<span class="nc" id="L42">    public static HashCache&lt;com.hitorro.language.IsoLanguage, TokenNameFinderModel&gt; organization = new HashCache(new NameFinderMapper(&quot;organization&quot;));</span>
+<span class="nc" id="L43">    public static HashCache&lt;com.hitorro.language.IsoLanguage, TokenNameFinderModel&gt; location = new HashCache(new NameFinderMapper(&quot;location&quot;));</span>
+<span class="nc" id="L44">    public static HashCache&lt;com.hitorro.language.IsoLanguage, TokenNameFinderModel&gt; date = new HashCache(new NameFinderMapper(&quot;date&quot;));</span>
+<span class="nc" id="L45">    public static HashCache&lt;com.hitorro.language.IsoLanguage, TokenNameFinderModel&gt; money = new HashCache(new NameFinderMapper(&quot;money&quot;));</span>
+    /**
+     * Document Categorization singletons
+     */
+
+<span class="nc" id="L50">    public static PooledObjectCache&lt;com.hitorro.language.IsoLanguage, com.hitorro.language.SentenceSegmenter&gt; sentenceDetectorSingleton = new PooledObjectCache(10, false, null, new SentenceDetectorMapper());</span>
+<span class="nc" id="L51">    public static PooledObjectCache&lt;com.hitorro.language.IsoLanguage, com.hitorro.language.PartOfSpeech&gt; posPoolSingleton = new PooledObjectCacheWrapper(10, false, null, new POSPoolMapper());</span>
+<span class="nc" id="L52">    public static HashCache&lt;com.hitorro.language.IsoLanguage, DoccatModel&gt; answertypeclassifier = new HashCache(new DocumentCatMapper(&quot;answertype&quot;));</span>
+    // Though we pass in a language currently we only have an english wordnet wrapper.
+<span class="nc" id="L54">    public static HashCache&lt;com.hitorro.language.IsoLanguage, com.hitorro.language.WordnetPool&gt; wordnetWrapper = new HashCache(new WordNetWrapperMapper());</span>
+<span class="nc" id="L55">    public static HashCache&lt;com.hitorro.language.IsoLanguage, POSModel&gt; posModel = new HashCache&lt;com.hitorro.language.IsoLanguage, POSModel&gt;(new PosModelMapper()) {</span>
+        public POSModel get(com.hitorro.language.IsoLanguage key) {
+<span class="nc" id="L57">            return super.get(key);</span>
+        }
+    };
+<span class="nc" id="L60">    public static PooledObjectCache&lt;com.hitorro.language.IsoLanguage, BaseClassifier&gt; answerTypeSingleton = new PooledObjectCache(10, false, null, new AnswerTypeMapper());</span>
+<span class="nc" id="L61">    public static BaseMapper&lt;com.hitorro.language.IsoLanguage, TokenizerModel&gt; tokenizerMapper = new BaseMapper&lt;com.hitorro.language.IsoLanguage, TokenizerModel&gt;() {</span>
+        public TokenizerModel apply(com.hitorro.language.IsoLanguage key) {
+<span class="nc" id="L63">            return key.getTokenizerModel();</span>
+        }
+    };
+    /*
+     *
+     */
+<span class="nc" id="L69">    public static HashCache&lt;com.hitorro.language.IsoLanguage, TokenizerModel&gt; tokenizerSingleton = new HashCache(tokenizerMapper);</span>
+<span class="nc" id="L70">    public static BaseMapper&lt;com.hitorro.language.IsoLanguage, SentenceModel&gt; sentenceModelMapper = new BaseMapper&lt;com.hitorro.language.IsoLanguage, SentenceModel&gt;() {</span>
+        public SentenceModel apply(com.hitorro.language.IsoLanguage key) {
+<span class="nc" id="L72">            return key.getSentenceModel();</span>
+        }
+    };
+<span class="nc" id="L75">    public static HashCache&lt;com.hitorro.language.IsoLanguage, SentenceModel&gt; sentenceModelSingleton = new HashCache(sentenceModelMapper);</span>
+<span class="nc" id="L76">    public static BaseMapper&lt;com.hitorro.language.IsoLanguage, ParserModel&gt; parserModelMapper = new BaseMapper&lt;com.hitorro.language.IsoLanguage, ParserModel&gt;() {</span>
+        public ParserModel apply(com.hitorro.language.IsoLanguage key) {
+<span class="nc" id="L78">            return key.getParserModel();</span>
+        }
+    };
+<span class="nc" id="L81">    public static HashCache&lt;com.hitorro.language.IsoLanguage, ParserModel&gt; parserSingleton = new HashCache(parserModelMapper);</span>
+    /**
+     * name finders
+     */
+<span class="nc" id="L85">    public static NameFinderMapper personMapper = new NameFinderMapper(&quot;person&quot;);</span>
+
+    public static class NameFinderMapper extends BaseMapper&lt;com.hitorro.language.IsoLanguage, TokenNameFinderModel&gt; {
+        private String intent;
+
+<span class="nc" id="L90">        public NameFinderMapper(String intent) {</span>
+<span class="nc" id="L91">            this.intent = intent;</span>
+<span class="nc" id="L92">        }</span>
+
+        public TokenNameFinderModel apply(com.hitorro.language.IsoLanguage key) {
+<span class="nc" id="L95">            return key.getTokenNameFinderModel(intent);</span>
+        }
+    }
+
+    public static class DocumentCatMapper extends BaseMapper&lt;com.hitorro.language.IsoLanguage, DoccatModel&gt; {
+        private String cat;
+
+<span class="nc" id="L102">        public DocumentCatMapper(String cat) {</span>
+<span class="nc" id="L103">            this.cat = cat;</span>
+<span class="nc" id="L104">        }</span>
+
+        public DoccatModel apply(com.hitorro.language.IsoLanguage key) {
+<span class="nc" id="L107">            return key.getDocumentCatModel(cat);</span>
+
+        }
+    }
+
+<span class="nc" id="L112">    public static class PosModelMapper extends BaseMapper&lt;com.hitorro.language.IsoLanguage, POSModel&gt; {</span>
+
+        public POSModel apply(com.hitorro.language.IsoLanguage key) {
+<span class="nc" id="L115">            return key.getPOSModel();</span>
+        }
+    }
+
+<span class="nc" id="L119">    public static class SentenceDetectorMapper extends BaseMapper&lt;com.hitorro.language.IsoLanguage, com.hitorro.language.SentenceSegmenter&gt; {</span>
+        public com.hitorro.language.SentenceSegmenter apply(com.hitorro.language.IsoLanguage key) {
+<span class="nc" id="L121">            com.hitorro.language.SentenceSegmenter ss = new com.hitorro.language.SentenceSegmenter();</span>
+            try {
+<span class="nc" id="L123">                ss.init(key);</span>
+<span class="nc" id="L124">            } catch (IOException e) {</span>
+<span class="nc" id="L125">                Log.sentence.error(&quot;Unable to initialize sentence segmenter %s %s %e&quot;, key, e, e);</span>
+<span class="nc" id="L126">                return null;</span>
+<span class="nc" id="L127">            }</span>
+<span class="nc" id="L128">            return ss;</span>
+        }
+    }
+
+<span class="nc" id="L132">    public static class POSPoolMapper extends BaseMapper&lt;com.hitorro.language.IsoLanguage, com.hitorro.language.PartOfSpeech&gt; {</span>
+        public com.hitorro.language.PartOfSpeech apply(com.hitorro.language.IsoLanguage key) {
+<span class="nc" id="L134">            com.hitorro.language.PartOfSpeech ss = new com.hitorro.language.PartOfSpeech(key);</span>
+            try {
+<span class="nc" id="L136">                ss.init(key);</span>
+<span class="nc" id="L137">                return ss;</span>
+<span class="nc" id="L138">            } catch (IOException e) {</span>
+<span class="nc" id="L139">                Log.sentence.error(&quot;Unable to load PartOfSpeech with error %s %e&quot;, e, e);</span>
+            }
+<span class="nc" id="L141">            return null;</span>
+        }
+    }
+
+    public static class WordNetWrapperMapper extends BaseMapper&lt;com.hitorro.language.IsoLanguage, com.hitorro.language.WordnetPool&gt; {
+<span class="nc" id="L146">        public WordNetWrapperMapper() {</span>
+<span class="nc" id="L147">        }</span>
+
+        public com.hitorro.language.WordnetPool apply(com.hitorro.language.IsoLanguage key) {
+            // XXX only english
+<span class="nc" id="L151">            return new com.hitorro.language.WordnetPool();</span>
+        }
+    }
+
+    public static class PooledObjectCacheWrapper extends PooledObjectCache&lt;com.hitorro.language.IsoLanguage, com.hitorro.language.PartOfSpeech&gt; {
+
+        public PooledObjectCacheWrapper(int maxElements, boolean demandBasedCacheing, String eventName, Mapper&lt;com.hitorro.language.IsoLanguage, com.hitorro.language.PartOfSpeech&gt; mapper) {
+<span class="nc" id="L158">            super(maxElements, demandBasedCacheing, eventName, mapper);</span>
+<span class="nc" id="L159">        }</span>
+
+        public com.hitorro.language.PartOfSpeech get(com.hitorro.language.IsoLanguage key) {
+<span class="nc" id="L162">            return super.get(key);</span>
+        }
+    }
+
+<span class="nc" id="L166">    public static class AnswerTypeMapper extends BaseMapper&lt;com.hitorro.language.IsoLanguage, BaseClassifier&gt; {</span>
+        public BaseClassifier apply(com.hitorro.language.IsoLanguage key) {
+<span class="nc" id="L168">            return new AnswerTypeClassifier(Models.answertypeclassifier.get(key), key);</span>
+        }
+    }
+
+
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

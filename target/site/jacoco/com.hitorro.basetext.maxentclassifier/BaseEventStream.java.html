@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>BaseEventStream.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">hitorro-jsontypesystem</a> &gt; <a href="index.source.html" class="el_package">com.hitorro.basetext.maxentclassifier</a> &gt; <span class="el_source">BaseEventStream.java</span></div><h1>BaseEventStream.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2006-2025 Chris Collins
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the &quot;Software&quot;), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all
+ * copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED &quot;AS IS&quot;, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
+ */
+package com.hitorro.basetext.maxentclassifier;
+
+import com.hitorro.basetext.classifier.GeneratorInterface;
+import opennlp.tools.cmdline.parser.ParserTool;
+import opennlp.tools.ml.model.Event;
+import opennlp.tools.parser.Parse;
+import opennlp.tools.parser.Parser;
+import opennlp.tools.util.ObjectStream;
+
+import java.io.*;
+
+
+public class BaseEventStream implements ObjectStream&lt;Event&gt; {
+    protected BufferedReader reader;
+    protected String line;
+    protected GeneratorInterface atcg;
+    protected Parser parser;
+
+    public BaseEventStream(String fileName, String encoding, GeneratorInterface atcg, Parser parser) throws
+<span class="nc" id="L41">            IOException {</span>
+<span class="nc bnc" id="L42" title="All 2 branches missed.">        if (encoding == null) {</span>
+<span class="nc" id="L43">            reader = new BufferedReader(new FileReader(fileName));</span>
+        } else {
+<span class="nc" id="L45">            reader = new BufferedReader(new InputStreamReader(new FileInputStream(fileName), encoding));</span>
+        }
+<span class="nc" id="L47">        this.atcg = atcg;</span>
+<span class="nc" id="L48">        this.parser = parser;</span>
+<span class="nc" id="L49">    }</span>
+
+    public BaseEventStream(String fileName, GeneratorInterface atcg, Parser parser) throws IOException {
+<span class="nc" id="L52">        this(fileName, null, atcg, parser);</span>
+<span class="nc" id="L53">    }</span>
+
+    /**
+     * Creates a new file event stream from the specified file.
+     *
+     * @param file the file containing the events.
+     * @throws IOException When the specified file can not be read.
+     */
+<span class="nc" id="L61">    public BaseEventStream(File file) throws IOException {</span>
+<span class="nc" id="L62">        reader = new BufferedReader(new InputStreamReader(new FileInputStream(file), &quot;UTF8&quot;));</span>
+<span class="nc" id="L63">    }</span>
+
+    /**
+     * Generates a string representing the specified event.
+     *
+     * @param event The event for which a string representation is needed.
+     * @return A string representing the specified event.
+     */
+    public static final String toLine(Event event) {
+<span class="nc" id="L72">        StringBuffer sb = new StringBuffer();</span>
+<span class="nc" id="L73">        sb.append(event.getOutcome());</span>
+<span class="nc" id="L74">        String[] context = event.getContext();</span>
+<span class="nc bnc" id="L75" title="All 2 branches missed.">        for (int ci = 0, cl = context.length; ci &lt; cl; ci++) {</span>
+<span class="nc" id="L76">            sb.append(&quot; &quot; + context[ci]);</span>
+        }
+<span class="nc" id="L78">        sb.append(System.getProperty(&quot;line.separator&quot;));</span>
+<span class="nc" id="L79">        return sb.toString();</span>
+    }
+
+    @Override
+    public Event read() throws IOException {
+<span class="nc bnc" id="L84" title="All 2 branches missed.">        if (null != (line = reader.readLine())) {</span>
+<span class="nc" id="L85">            int split = line.indexOf(' ');</span>
+<span class="nc" id="L86">            String outcome = line.substring(0, split);</span>
+<span class="nc" id="L87">            String question = line.substring(split + 1);</span>
+<span class="nc" id="L88">            Parse query = ParserTool.parseLine(question, parser, 1)[0];</span>
+<span class="nc" id="L89">            return (new Event(outcome, atcg.getContext(query)));</span>
+        }
+<span class="nc" id="L91">        return null;</span>
+    }
+
+
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

@@ -1,0 +1,162 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>JVSUtils.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">hitorro-jsontypesystem</a> &gt; <a href="index.source.html" class="el_package">com.hitorro.jsontypesystem</a> &gt; <span class="el_source">JVSUtils.java</span></div><h1>JVSUtils.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2006-2025 Chris Collins
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the &quot;Software&quot;), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all
+ * copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED &quot;AS IS&quot;, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
+ */
+package com.hitorro.jsontypesystem;
+
+import com.hitorro.util.basefile.fs.BaseFile;
+import com.hitorro.util.core.Console;
+import com.hitorro.util.core.Env;
+import com.hitorro.util.core.IntegerUtil;
+import com.hitorro.util.core.params.HTProperties;
+import com.hitorro.util.core.string.StringUtil;
+import com.hitorro.util.io.FileUtil;
+import com.hitorro.util.io.filefilters.FilenameExtensionFilter;
+import com.hitorro.util.json.keys.BooleanProperty;
+import com.hitorro.util.json.keys.propaccess.PropaccessError;
+
+import java.io.File;
+import java.io.FilenameFilter;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+<span class="nc" id="L42">public class JVSUtils {</span>
+<span class="nc" id="L43">    public static BooleanProperty DebugMode = new BooleanProperty(&quot;debug&quot;, &quot;If debug mode is enabled loads extra config files&quot;, false);</span>
+
+    /**
+     * convert old style configs to JSON
+     *
+     * @param configs
+     * @throws IOException
+     */
+    public static void convertConfigsDir(final BaseFile configs) throws IOException {
+<span class="nc" id="L52">        BaseFile files[] = configs.listFiles();</span>
+<span class="nc bnc" id="L53" title="All 2 branches missed.">        for (BaseFile bf : files) {</span>
+<span class="nc" id="L54">            String ext = bf.getExtension();</span>
+<span class="nc bnc" id="L55" title="All 4 branches missed.">            if (&quot;properties&quot;.equals(ext) || &quot;xmlprops&quot;.equals(ext)) {</span>
+<span class="nc" id="L56">                HTProperties p = new HTProperties();</span>
+<span class="nc" id="L57">                p.readFile(bf.getLocalFileIfPossible(), true);</span>
+<span class="nc" id="L58">                JVS jvs = JVSUtils.convertMapToJVS(p);</span>
+
+<span class="nc" id="L60">                BaseFile pair = bf.getPeerExtension(&quot;json&quot;);</span>
+                // jvs.write(pair);
+            }
+        }
+<span class="nc" id="L64">    }</span>
+
+    public static JVS convertMapToJVS(HTProperties props) {
+<span class="nc" id="L67">        JVS jvs = new JVS();</span>
+<span class="nc" id="L68">        return convertMapToJVS(props.getMap(), jvs);</span>
+    }
+
+    public static final String convertPropPathToJVS(String s) {
+<span class="nc" id="L72">        String parts[] = StringUtil.tokenizeFromSingleChar(s, &quot;.&quot;);</span>
+<span class="nc" id="L73">        StringBuilder sb = new StringBuilder();</span>
+<span class="nc bnc" id="L74" title="All 2 branches missed.">        for (int i = 0; i &lt; parts.length; i++) {</span>
+<span class="nc bnc" id="L75" title="All 2 branches missed.">            if (sb.length() &gt; 0) {</span>
+<span class="nc" id="L76">                sb.append(&quot;.&quot;);</span>
+            }
+<span class="nc" id="L78">            sb.append(parts[i]);</span>
+<span class="nc bnc" id="L79" title="All 2 branches missed.">            if (!IntegerUtil.isNumber(parts[i])) {</span>
+<span class="nc bnc" id="L80" title="All 2 branches missed.">                if (i + 1 &lt; parts.length) {</span>
+<span class="nc bnc" id="L81" title="All 2 branches missed.">                    if (IntegerUtil.isNumber(parts[i + 1])) {</span>
+<span class="nc" id="L82">                        sb.append(&quot;[&quot;);</span>
+<span class="nc" id="L83">                        sb.append(parts[i + 1]);</span>
+<span class="nc" id="L84">                        sb.append(&quot;]&quot;);</span>
+<span class="nc" id="L85">                        i++;</span>
+                    }
+                }
+            }
+        }
+<span class="nc" id="L90">        return sb.toString();</span>
+    }
+
+    public static JVS convertMapToJVS(Map&lt;String, String&gt; t) {
+<span class="nc" id="L94">        return convertMapToJVS(t, new JVS());</span>
+    }
+
+    public static JVS convertMapToJVS(Map&lt;String, String&gt; t, JVS jvs) {
+<span class="nc bnc" id="L98" title="All 2 branches missed.">        for (Map.Entry&lt;String, String&gt; e : t.entrySet()) {</span>
+<span class="nc" id="L99">            String k = e.getKey();</span>
+<span class="nc" id="L100">            String v = e.getValue();</span>
+<span class="nc" id="L101">            k = convertPropPathToJVS(k);</span>
+            try {
+<span class="nc" id="L103">                Console.println(&quot;%s %s&quot;, k, v);</span>
+<span class="nc" id="L104">                jvs.set(k, v);</span>
+
+<span class="nc" id="L106">            } catch (PropaccessError propaccessError) {</span>
+<span class="nc" id="L107">                propaccessError.printStackTrace();</span>
+<span class="nc" id="L108">            }</span>
+
+<span class="nc" id="L110">        }</span>
+<span class="nc" id="L111">        return jvs;</span>
+    }
+
+    public static List&lt;File&gt; getProps(final JVS jvs, final JVS props, final File directory) throws Exception {
+<span class="nc" id="L115">        List&lt;File&gt; filesConsidered = new ArrayList();</span>
+<span class="nc" id="L116">        boolean debugMode = DebugMode.apply(jvs.getJsonNode());</span>
+<span class="nc" id="L117">        String serverType = Env.ServerType.apply(jvs.getJsonNode());</span>
+<span class="nc" id="L118">        readDirectory(props, directory, filesConsidered);</span>
+<span class="nc bnc" id="L119" title="All 2 branches missed.">        if (!StringUtil.nullOrEmptyString(serverType)) {</span>
+<span class="nc" id="L120">            File subDirFile = new File(directory, serverType);</span>
+<span class="nc bnc" id="L121" title="All 2 branches missed.">            if (subDirFile.exists()) {</span>
+<span class="nc" id="L122">                readDirectory(props, subDirFile, filesConsidered);</span>
+            }
+        }
+<span class="nc bnc" id="L125" title="All 2 branches missed.">        if (debugMode) {</span>
+<span class="nc" id="L126">            File debugDir = new File(directory, &quot;debug&quot;);</span>
+<span class="nc bnc" id="L127" title="All 2 branches missed.">            if (debugDir.exists()) {</span>
+<span class="nc" id="L128">                readDirectory(props, debugDir, filesConsidered);</span>
+            }
+        }
+<span class="nc" id="L131">        return filesConsidered;</span>
+    }
+
+    public static void readFile(File file, JVS props) throws Exception {
+<span class="nc" id="L135">        JVS fileJvs = JVS.read(file);</span>
+<span class="nc" id="L136">        props.merge(fileJvs);</span>
+<span class="nc" id="L137">    }</span>
+
+    public static void readDirectory(JVS uberJVS, File dirFile, List&lt;File&gt; filesConsidered) throws Exception {
+        // create a new HTProperties for this directory layer
+        // no collisions are allowed in properties within the layer
+<span class="nc" id="L142">        JVS dirJvs = new JVS();</span>
+<span class="nc" id="L143">        FilenameFilter filter = new FilenameExtensionFilter(&quot;json&quot;, true);</span>
+<span class="nc" id="L144">        List&lt;File&gt; propertyFiles = FileUtil.findFilteredFiles(filter, dirFile, false);</span>
+
+<span class="nc bnc" id="L146" title="All 2 branches missed.">        for (File pfile : propertyFiles) {</span>
+<span class="nc" id="L147">            JVS fileJvs = JVS.read(pfile);</span>
+<span class="nc" id="L148">            dirJvs.merge(fileJvs);</span>
+<span class="nc" id="L149">            filesConsidered.add(pfile);</span>
+<span class="nc" id="L150">        }</span>
+
+<span class="nc" id="L152">        uberJVS.merge(dirJvs);</span>
+<span class="nc" id="L153">    }</span>
+
+
+<span class="nc" id="L156">    enum S {</span>
+<span class="nc" id="L157">        C, D, N</span>
+    }
+
+
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

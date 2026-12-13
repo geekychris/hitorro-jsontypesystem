@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>SentenceSegmenter.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">hitorro-jsontypesystem</a> &gt; <a href="index.source.html" class="el_package">com.hitorro.jsontypesystem.dynamic</a> &gt; <span class="el_source">SentenceSegmenter.java</span></div><h1>SentenceSegmenter.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2006-2025 Chris Collins
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the &quot;Software&quot;), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all
+ * copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED &quot;AS IS&quot;, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
+ */
+package com.hitorro.jsontypesystem.dynamic;
+
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.JsonNodeFactory;
+import com.hitorro.jsontypesystem.JVS;
+import com.hitorro.language.mappers.String2SegmentedSentences;
+import com.hitorro.util.json.keys.propaccess.Propaccess;
+import opennlp.tools.util.Span;
+import com.hitorro.util.json.JsonValues;
+
+
+<span class="fc" id="L34">public class SentenceSegmenter extends com.hitorro.jsontypesystem.dynamic.DynamicFieldMapper {</span>
+<span class="fc" id="L35">    private static String2SegmentedSentences mapper = new String2SegmentedSentences();</span>
+
+    public static Span[] getSpans(JsonNode n, String text) {
+<span class="nc" id="L38">        int i = 0;</span>
+<span class="nc" id="L39">        Span spans[] = new Span[n.size()];</span>
+<span class="nc bnc" id="L40" title="All 4 branches missed.">        if (n != null &amp;&amp; n.isArray()) {</span>
+<span class="nc" id="L41">            ArrayNode ret = JsonNodeFactory.instance.arrayNode();</span>
+<span class="nc bnc" id="L42" title="All 2 branches missed.">            for (JsonNode row : n) {</span>
+<span class="nc" id="L43">                int s = JsonValues.intValue(row.get(0));</span>
+<span class="nc" id="L44">                int e = JsonValues.intValue(row.get(1));</span>
+<span class="nc" id="L45">                spans[i++] = new Span(s, e, text);</span>
+<span class="nc" id="L46">            }</span>
+        }
+<span class="nc" id="L48">        return spans;</span>
+    }
+
+    @Override
+    public JsonNode map(final JVS jvs, final Propaccess pa, final int depth) {
+<span class="nc" id="L53">        JsonNode arr[] = getValues(jvs, pa, depth);</span>
+<span class="nc bnc" id="L54" title="All 2 branches missed.">        if (arr.length &gt; 1) {</span>
+<span class="nc bnc" id="L55" title="All 2 branches missed.">            if (arr[0] == null) {</span>
+<span class="nc" id="L56">                return null;</span>
+            }
+<span class="nc" id="L58">            JsonNode n = arr[0];</span>
+<span class="nc" id="L59">            String text = JsonValues.textValue(arr[1]);</span>
+<span class="nc bnc" id="L60" title="All 4 branches missed.">            if (n != null &amp;&amp; n.isArray()) {</span>
+<span class="nc" id="L61">                ArrayNode ret = JsonNodeFactory.instance.arrayNode();</span>
+<span class="nc bnc" id="L62" title="All 2 branches missed.">                for (JsonNode row : n) {</span>
+<span class="nc" id="L63">                    int s = JsonValues.intValue(row.get(0));</span>
+<span class="nc" id="L64">                    int e = JsonValues.intValue(row.get(1));</span>
+<span class="nc" id="L65">                    ret.add(text.substring(s, e));</span>
+<span class="nc" id="L66">                }</span>
+<span class="nc" id="L67">                return ret;</span>
+            }
+<span class="nc" id="L69">            return null;</span>
+        }
+<span class="nc" id="L71">        return null;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

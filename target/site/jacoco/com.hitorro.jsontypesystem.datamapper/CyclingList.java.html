@@ -1,0 +1,109 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>CyclingList.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">hitorro-jsontypesystem</a> &gt; <a href="index.source.html" class="el_package">com.hitorro.jsontypesystem.datamapper</a> &gt; <span class="el_source">CyclingList.java</span></div><h1>CyclingList.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2006-2025 Chris Collins
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the &quot;Software&quot;), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all
+ * copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED &quot;AS IS&quot;, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
+ */
+package com.hitorro.jsontypesystem.datamapper;
+
+import com.hitorro.util.core.Log;
+
+import java.io.BufferedReader;
+import java.io.File;
+import java.io.FileReader;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
+
+/**
+ * A list that cycles: when you call next() past the end, it wraps around.
+ * Loaded from a CSV file (first column after header). Thread-safe via AtomicInteger.
+ */
+public class CyclingList {
+	private final List&lt;String&gt; items;
+<span class="fc" id="L41">	private final AtomicInteger index = new AtomicInteger(0);</span>
+
+<span class="fc" id="L43">	public CyclingList(List&lt;String&gt; items) {</span>
+<span class="fc" id="L44">		this.items = items;</span>
+<span class="fc" id="L45">	}</span>
+
+	public static CyclingList fromCsv(File file) throws IOException {
+<span class="fc" id="L48">		List&lt;String&gt; items = new ArrayList&lt;&gt;();</span>
+<span class="fc" id="L49">		try (BufferedReader reader = new BufferedReader(new FileReader(file))) {</span>
+<span class="fc" id="L50">			String header = reader.readLine(); // skip header</span>
+			String line;
+<span class="fc bfc" id="L52" title="All 2 branches covered.">			while ((line = reader.readLine()) != null) {</span>
+<span class="fc" id="L53">				line = line.trim();</span>
+<span class="pc bpc" id="L54" title="1 of 2 branches missed.">				if (!line.isEmpty()) {</span>
+					// Take first column (before comma), strip quotes
+<span class="fc" id="L56">					int comma = line.indexOf(',');</span>
+<span class="pc bpc" id="L57" title="1 of 2 branches missed.">					String val = comma &gt; 0 ? line.substring(0, comma) : line;</span>
+<span class="pc bpc" id="L58" title="3 of 4 branches missed.">					if (val.startsWith(&quot;\&quot;&quot;) &amp;&amp; val.endsWith(&quot;\&quot;&quot;)) {</span>
+<span class="nc" id="L59">						val = val.substring(1, val.length() - 1);</span>
+					}
+<span class="fc" id="L61">					items.add(val);</span>
+<span class="fc" id="L62">				}</span>
+			}
+		}
+<span class="pc bpc" id="L65" title="1 of 2 branches missed.">		if (items.isEmpty()) {</span>
+<span class="nc" id="L66">			Log.util.error(&quot;CyclingList loaded empty file: %s&quot;, file.getAbsolutePath());</span>
+		}
+<span class="fc" id="L68">		return new CyclingList(items);</span>
+	}
+
+	public static CyclingList fromCsvAllColumns(File file) throws IOException {
+<span class="nc" id="L72">		List&lt;String&gt; items = new ArrayList&lt;&gt;();</span>
+<span class="nc" id="L73">		try (BufferedReader reader = new BufferedReader(new FileReader(file))) {</span>
+<span class="nc" id="L74">			String header = reader.readLine(); // skip header</span>
+			String line;
+<span class="nc bnc" id="L76" title="All 2 branches missed.">			while ((line = reader.readLine()) != null) {</span>
+<span class="nc" id="L77">				line = line.trim();</span>
+<span class="nc bnc" id="L78" title="All 2 branches missed.">				if (!line.isEmpty()) {</span>
+<span class="nc" id="L79">					items.add(line);</span>
+				}
+			}
+		}
+<span class="nc" id="L83">		return new CyclingList(items);</span>
+	}
+
+	public String next() {
+<span class="pc bpc" id="L87" title="1 of 2 branches missed.">		if (items.isEmpty()) return &quot;&quot;;</span>
+<span class="fc" id="L88">		int i = index.getAndIncrement() % items.size();</span>
+<span class="fc" id="L89">		return items.get(i);</span>
+	}
+
+	public String get(int i) {
+<span class="nc bnc" id="L93" title="All 2 branches missed.">		if (items.isEmpty()) return &quot;&quot;;</span>
+<span class="nc" id="L94">		return items.get(i % items.size());</span>
+	}
+
+	public int size() {
+<span class="nc" id="L98">		return items.size();</span>
+	}
+
+	public void shuffle() {
+<span class="nc" id="L102">		Collections.shuffle(items);</span>
+<span class="nc" id="L103">	}</span>
+
+	public void reset() {
+<span class="nc" id="L106">		index.set(0);</span>
+<span class="nc" id="L107">	}</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

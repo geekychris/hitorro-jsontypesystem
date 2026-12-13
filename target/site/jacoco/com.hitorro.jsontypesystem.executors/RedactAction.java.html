@@ -1,0 +1,129 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>RedactAction.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">hitorro-jsontypesystem</a> &gt; <a href="index.source.html" class="el_package">com.hitorro.jsontypesystem.executors</a> &gt; <span class="el_source">RedactAction.java</span></div><h1>RedactAction.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2006-2026 Chris Collins
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the &quot;Software&quot;), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all
+ * copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED &quot;AS IS&quot;, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
+ */
+package com.hitorro.jsontypesystem.executors;
+
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.JsonNodeFactory;
+import com.hitorro.jsontypesystem.Field;
+import com.hitorro.jsontypesystem.Group;
+import com.hitorro.util.json.keys.propaccess.Propaccess;
+import com.hitorro.util.json.keys.propaccess.PropaccessError;
+
+import javax.crypto.Mac;
+import javax.crypto.SecretKey;
+import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
+
+/**
+ * Replace a field's value with a masked stand-in. Unlike {@link RemoveAction}, redact preserves
+ * the KEY at the destination so downstream consumers can see the field existed while the value
+ * itself is hidden — the pattern used for PII / GDPR-style pipelines that must prove non-leakage.
+ *
+ * &lt;p&gt;Mode is read from the field's group metadata via the {@code method} attribute:
+ * &lt;ul&gt;
+ *   &lt;li&gt;{@code mask} (default) — replace with {@code &quot;***&quot;}.&lt;/li&gt;
+ *   &lt;li&gt;{@code null} — write JSON null (keeps the key, drops the value).&lt;/li&gt;
+ *   &lt;li&gt;{@code hash} — SHA-256 hex of the string form. &lt;b&gt;Unsalted.&lt;/b&gt; Deterministic across
+ *       any two documents in the world, so it is &lt;em&gt;not&lt;/em&gt; a defence against linkability
+ *       attacks — it only proves a value once existed. Use {@code hmac} when linkability
+ *       across records matters.&lt;/li&gt;
+ *   &lt;li&gt;{@code hmac} — HMAC-SHA-256 hex of the value using {@link ProjectionContext#redactionKey}.
+ *       Deterministic within a single key domain (so records under the same tenant / cohort
+ *       still link, allowing aggregation) but opaque across key domains and to attackers who
+ *       don't hold the key. Wire the key from your secret-management layer; the projection
+ *       fails closed (write nothing, log a warning) if the key is absent.&lt;/li&gt;
+ * &lt;/ul&gt;
+ *
+ * &lt;p&gt;Failure mode: unlike the read-only projections, redact &lt;b&gt;fails closed&lt;/b&gt;. If writing the
+ * masked value fails (a propaccess error, unwritable target, missing hmac key), the projection
+ * throws so callers can't accidentally ship a PII-bearing doc. Errors surface as a runtime
+ * exception at the projection boundary.
+ */
+public class RedactAction implements ExecutorAction&lt;ExecutionBuilder&gt; {
+
+    private static final String HMAC_ALG = &quot;HmacSHA256&quot;;
+
+    private final String mode;
+
+<span class="fc" id="L70">    public RedactAction(final Field field, Group group, final Propaccess path) {</span>
+<span class="pc bpc" id="L71" title="1 of 2 branches missed.">        String method = group == null ? null : group.getMethod();</span>
+<span class="pc bpc" id="L72" title="2 of 4 branches missed.">        this.mode = method == null || method.isEmpty() ? &quot;mask&quot; : method;</span>
+<span class="fc" id="L73">    }</span>
+
+    @Override
+    public void project(final ProjectionContext pc, final Propaccess path,
+                        final boolean isMulti, final String lang) {
+        try {
+<span class="fc" id="L79">            JsonNode val = pc.source.get(path);</span>
+<span class="fc bfc" id="L80" title="All 4 branches covered.">            if (val == null || val.isNull()) {</span>
+<span class="fc" id="L81">                return; // nothing to redact — matches RemoveAction's leave-empty behaviour</span>
+            }
+            // The hashed text is the value's compact JSON. JsonMappers, not val.toString(): on
+            // Jackson 3 that throws past 500 nesting levels (Jackson 2 and JsonMappers: 1000).
+<span class="fc bfc" id="L85" title="All 4 branches covered.">            JsonNode replacement = switch (mode) {</span>
+<span class="fc" id="L86">                case &quot;hash&quot; -&gt; JsonNodeFactory.instance.stringNode(sha256Hex(com.hitorro.util.json.JsonMappers.json().writeValueAsString(val)));</span>
+<span class="fc" id="L87">                case &quot;hmac&quot; -&gt; JsonNodeFactory.instance.stringNode(hmacSha256Hex(com.hitorro.util.json.JsonMappers.json().writeValueAsString(val), pc.redactionKey));</span>
+<span class="fc" id="L88">                case &quot;null&quot; -&gt; JsonNodeFactory.instance.nullNode();</span>
+<span class="fc" id="L89">                default     -&gt; JsonNodeFactory.instance.stringNode(&quot;***&quot;);</span>
+            };
+<span class="fc" id="L91">            pc.source.set(path, replacement);</span>
+<span class="nc" id="L92">        } catch (PropaccessError e) {</span>
+            // Fail closed. A silent redact-skip is a security bug — surface it instead of just logging.
+<span class="nc" id="L94">            throw new RedactionFailedException(&quot;Failed to redact field at &quot; + path, e);</span>
+<span class="fc" id="L95">        }</span>
+<span class="fc" id="L96">    }</span>
+
+    private static String sha256Hex(String s) {
+        try {
+<span class="fc" id="L100">            MessageDigest md = MessageDigest.getInstance(&quot;SHA-256&quot;);</span>
+<span class="fc" id="L101">            return HexFormat.of().formatHex(md.digest(s.getBytes(StandardCharsets.UTF_8)));</span>
+<span class="nc" id="L102">        } catch (NoSuchAlgorithmException e) {</span>
+            // SHA-256 is mandatory in every JVM — defensive only.
+<span class="nc" id="L104">            throw new RedactionFailedException(&quot;SHA-256 unavailable&quot;, e);</span>
+        }
+    }
+
+    private static String hmacSha256Hex(String s, SecretKey key) {
+<span class="fc bfc" id="L109" title="All 2 branches covered.">        if (key == null) {</span>
+            // Fail closed: refuse to fall back to unsalted SHA-256 silently.
+<span class="fc" id="L111">            throw new RedactionFailedException(</span>
+                    &quot;hmac redaction mode requires a SecretKey on ProjectionContext.redactionKey&quot;);
+        }
+        try {
+<span class="fc" id="L115">            Mac mac = Mac.getInstance(HMAC_ALG);</span>
+<span class="fc" id="L116">            mac.init(key);</span>
+<span class="fc" id="L117">            return HexFormat.of().formatHex(mac.doFinal(s.getBytes(StandardCharsets.UTF_8)));</span>
+<span class="nc" id="L118">        } catch (GeneralSecurityException e) {</span>
+<span class="nc" id="L119">            throw new RedactionFailedException(&quot;HMAC-SHA-256 failed&quot;, e);</span>
+        }
+    }
+
+    /** Thrown when redaction cannot complete safely; callers must treat it as a hard failure. */
+    public static final class RedactionFailedException extends RuntimeException {
+<span class="fc" id="L125">        public RedactionFailedException(String message) { super(message); }</span>
+<span class="fc" id="L126">        public RedactionFailedException(String message, Throwable cause) { super(message, cause); }</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

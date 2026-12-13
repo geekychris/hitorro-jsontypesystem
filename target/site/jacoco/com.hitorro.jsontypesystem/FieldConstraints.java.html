@@ -1,0 +1,174 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>FieldConstraints.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">hitorro-jsontypesystem</a> &gt; <a href="index.source.html" class="el_package">com.hitorro.jsontypesystem</a> &gt; <span class="el_source">FieldConstraints.java</span></div><h1>FieldConstraints.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2006-2026 Chris Collins
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the &quot;Software&quot;), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all
+ * copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED &quot;AS IS&quot;, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
+ */
+package com.hitorro.jsontypesystem;
+
+import tools.jackson.databind.JsonNode;
+
+import java.net.URI;
+import java.net.URISyntaxException;
+import java.util.regex.Pattern;
+import java.util.regex.PatternSyntaxException;
+import com.hitorro.util.json.JsonValues;
+
+/**
+ * JSON-Schema-style constraint checkers, read directly from a field definition JsonNode.
+ * A field's type-def JSON can carry any of:
+ *
+ * &lt;ul&gt;
+ *   &lt;li&gt;{@code minLength} / {@code maxLength} — string bounds&lt;/li&gt;
+ *   &lt;li&gt;{@code pattern} — regex the string must match (full match)&lt;/li&gt;
+ *   &lt;li&gt;{@code enum} — array of allowed literal values&lt;/li&gt;
+ *   &lt;li&gt;{@code minimum} / {@code maximum} — number bounds (inclusive)&lt;/li&gt;
+ *   &lt;li&gt;{@code format} — one of {@code email}, {@code date-time}, {@code uri}, {@code uuid}&lt;/li&gt;
+ * &lt;/ul&gt;
+ *
+ * Callers (currently {@link JVSValidator}) invoke {@link #check} which appends any violations to
+ * the provided list. Absent constraint keys are silently ignored.
+ */
+public final class FieldConstraints {
+
+    // Lightweight built-in format checkers. RFC-strict compliance is out of scope — these catch
+    // the obvious &quot;not even close&quot; cases without dragging in a schema-validator dep.
+<span class="fc" id="L51">    private static final Pattern EMAIL_RE =</span>
+<span class="fc" id="L52">            Pattern.compile(&quot;^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$&quot;);</span>
+<span class="fc" id="L53">    private static final Pattern DATETIME_RE =</span>
+<span class="fc" id="L54">            Pattern.compile(&quot;^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})$&quot;);</span>
+<span class="fc" id="L55">    private static final Pattern UUID_RE =</span>
+<span class="fc" id="L56">            Pattern.compile(&quot;^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$&quot;);</span>
+
+    private FieldConstraints() {}
+
+    /**
+     * Check {@code value} against any constraints declared on {@code fieldDef} and append
+     * violations to {@code out}. No-op if the field def has no constraint keys.
+     */
+    public static void check(String path,
+                             JsonNode value,
+                             JsonNode fieldDef,
+                             java.util.List&lt;JVSValidator.Violation&gt; out) {
+<span class="fc bfc" id="L68" title="All 4 branches covered.">        if (value == null || value.isNull()) return; // &quot;missing field&quot; is a separate concern</span>
+<span class="fc" id="L69">        checkString(path, value, fieldDef, out);</span>
+<span class="fc" id="L70">        checkNumber(path, value, fieldDef, out);</span>
+<span class="fc" id="L71">        checkEnum(path, value, fieldDef, out);</span>
+<span class="fc" id="L72">        checkFormat(path, value, fieldDef, out);</span>
+<span class="fc" id="L73">    }</span>
+
+    private static void checkString(String path, JsonNode value, JsonNode fieldDef,
+                                    java.util.List&lt;JVSValidator.Violation&gt; out) {
+<span class="fc bfc" id="L77" title="All 2 branches covered.">        if (!value.isString()) return;</span>
+<span class="fc" id="L78">        String s = JsonValues.textValue(value);</span>
+<span class="fc bfc" id="L79" title="All 2 branches covered.">        if (fieldDef.hasNonNull(&quot;minLength&quot;)) {</span>
+<span class="fc" id="L80">            int min = JsonValues.asInt(fieldDef.get(&quot;minLength&quot;));</span>
+<span class="fc bfc" id="L81" title="All 2 branches covered.">            if (s.length() &lt; min) {</span>
+<span class="fc" id="L82">                out.add(err(path, &quot;value length &quot; + s.length() + &quot; is below minLength &quot; + min));</span>
+            }
+        }
+<span class="fc bfc" id="L85" title="All 2 branches covered.">        if (fieldDef.hasNonNull(&quot;maxLength&quot;)) {</span>
+<span class="fc" id="L86">            int max = JsonValues.asInt(fieldDef.get(&quot;maxLength&quot;));</span>
+<span class="fc bfc" id="L87" title="All 2 branches covered.">            if (s.length() &gt; max) {</span>
+<span class="fc" id="L88">                out.add(err(path, &quot;value length &quot; + s.length() + &quot; exceeds maxLength &quot; + max));</span>
+            }
+        }
+<span class="fc bfc" id="L91" title="All 2 branches covered.">        if (fieldDef.hasNonNull(&quot;pattern&quot;)) {</span>
+<span class="fc" id="L92">            String regex = JsonValues.asText(fieldDef.get(&quot;pattern&quot;));</span>
+            try {
+<span class="fc bfc" id="L94" title="All 2 branches covered.">                if (!Pattern.matches(regex, s)) {</span>
+<span class="fc" id="L95">                    out.add(err(path, &quot;value does not match pattern /&quot; + regex + &quot;/&quot;));</span>
+                }
+<span class="fc" id="L97">            } catch (PatternSyntaxException e) {</span>
+<span class="fc" id="L98">                out.add(err(path, &quot;invalid pattern in type definition: &quot; + e.getMessage()));</span>
+<span class="fc" id="L99">            }</span>
+        }
+<span class="fc" id="L101">    }</span>
+
+    private static void checkNumber(String path, JsonNode value, JsonNode fieldDef,
+                                    java.util.List&lt;JVSValidator.Violation&gt; out) {
+<span class="fc bfc" id="L105" title="All 2 branches covered.">        if (!value.isNumber()) return;</span>
+<span class="fc" id="L106">        double n = JsonValues.doubleValue(value);</span>
+<span class="fc bfc" id="L107" title="All 2 branches covered.">        if (fieldDef.hasNonNull(&quot;minimum&quot;)) {</span>
+<span class="fc" id="L108">            double min = JsonValues.doubleValue(fieldDef.get(&quot;minimum&quot;));</span>
+<span class="fc bfc" id="L109" title="All 2 branches covered.">            if (n &lt; min) {</span>
+<span class="fc" id="L110">                out.add(err(path, &quot;value &quot; + n + &quot; is below minimum &quot; + min));</span>
+            }
+        }
+<span class="fc bfc" id="L113" title="All 2 branches covered.">        if (fieldDef.hasNonNull(&quot;maximum&quot;)) {</span>
+<span class="fc" id="L114">            double max = JsonValues.doubleValue(fieldDef.get(&quot;maximum&quot;));</span>
+<span class="fc bfc" id="L115" title="All 2 branches covered.">            if (n &gt; max) {</span>
+<span class="fc" id="L116">                out.add(err(path, &quot;value &quot; + n + &quot; exceeds maximum &quot; + max));</span>
+            }
+        }
+<span class="fc" id="L119">    }</span>
+
+    private static void checkEnum(String path, JsonNode value, JsonNode fieldDef,
+                                  java.util.List&lt;JVSValidator.Violation&gt; out) {
+<span class="fc" id="L123">        JsonNode enumNode = fieldDef.get(&quot;enum&quot;);</span>
+<span class="pc bpc" id="L124" title="1 of 4 branches missed.">        if (enumNode == null || !enumNode.isArray()) return;</span>
+<span class="fc bfc" id="L125" title="All 2 branches covered.">        for (JsonNode allowed : enumNode) {</span>
+<span class="fc bfc" id="L126" title="All 2 branches covered.">            if (allowed.equals(value)) return;</span>
+<span class="fc" id="L127">        }</span>
+<span class="fc" id="L128">        out.add(err(path, &quot;value is not one of the allowed enum values&quot;));</span>
+<span class="fc" id="L129">    }</span>
+
+    private static void checkFormat(String path, JsonNode value, JsonNode fieldDef,
+                                    java.util.List&lt;JVSValidator.Violation&gt; out) {
+<span class="fc bfc" id="L133" title="All 2 branches covered.">        if (!value.isString()) return;</span>
+<span class="fc" id="L134">        JsonNode fmtNode = fieldDef.get(&quot;format&quot;);</span>
+<span class="pc bpc" id="L135" title="1 of 4 branches missed.">        if (fmtNode == null || !fmtNode.isString()) return;</span>
+<span class="fc" id="L136">        String s = JsonValues.textValue(value);</span>
+<span class="fc" id="L137">        String fmt = JsonValues.asText(fmtNode);</span>
+<span class="fc bfc" id="L138" title="All 5 branches covered.">        switch (fmt) {</span>
+            case &quot;email&quot; -&gt; {
+<span class="fc bfc" id="L140" title="All 2 branches covered.">                if (!EMAIL_RE.matcher(s).matches()) {</span>
+<span class="fc" id="L141">                    out.add(err(path, &quot;value is not a valid email&quot;));</span>
+                }
+            }
+            case &quot;date-time&quot; -&gt; {
+<span class="fc bfc" id="L145" title="All 2 branches covered.">                if (!DATETIME_RE.matcher(s).matches()) {</span>
+<span class="fc" id="L146">                    out.add(err(path, &quot;value is not a valid ISO-8601 date-time&quot;));</span>
+                }
+            }
+            case &quot;uuid&quot; -&gt; {
+<span class="fc bfc" id="L150" title="All 2 branches covered.">                if (!UUID_RE.matcher(s).matches()) {</span>
+<span class="fc" id="L151">                    out.add(err(path, &quot;value is not a valid UUID&quot;));</span>
+                }
+            }
+            case &quot;uri&quot; -&gt; {
+                try {
+<span class="fc" id="L156">                    URI u = new URI(s);</span>
+<span class="pc bpc" id="L157" title="1 of 2 branches missed.">                    if (u.getScheme() == null) {</span>
+<span class="nc" id="L158">                        out.add(err(path, &quot;value is not a valid absolute URI (missing scheme)&quot;));</span>
+                    }
+<span class="fc" id="L160">                } catch (URISyntaxException e) {</span>
+<span class="fc" id="L161">                    out.add(err(path, &quot;value is not a valid URI: &quot; + e.getMessage()));</span>
+<span class="fc" id="L162">                }</span>
+<span class="fc" id="L163">            }</span>
+            // Unknown format is not itself an error — schemas may use custom formats
+            // that this validator doesn't understand. Downstream tools can layer on more.
+            default -&gt; { /* unknown format, ignore */ }
+        }
+<span class="fc" id="L168">    }</span>
+
+    private static JVSValidator.Violation err(String path, String message) {
+<span class="fc" id="L171">        return new JVSValidator.Violation(path, message, JVSValidator.Level.ERROR);</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

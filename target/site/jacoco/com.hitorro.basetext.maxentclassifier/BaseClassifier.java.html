@@ -1,0 +1,171 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>BaseClassifier.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">hitorro-jsontypesystem</a> &gt; <a href="index.source.html" class="el_package">com.hitorro.basetext.maxentclassifier</a> &gt; <span class="el_source">BaseClassifier.java</span></div><h1>BaseClassifier.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2006-2025 Chris Collins
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the &quot;Software&quot;), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all
+ * copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED &quot;AS IS&quot;, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
+ */
+package com.hitorro.basetext.maxentclassifier;
+
+import com.hitorro.basetext.classifier.GeneratorInterface;
+import com.hitorro.language.Iso639Table;
+import com.hitorro.language.IsoLanguage;
+import com.hitorro.util.core.events.cache.PoolContainer;
+import com.hitorro.util.core.events.cache.PooledObjectIntf;
+import com.hitorro.util.core.string.Fmt;
+import opennlp.tools.chunker.ChunkerME;
+import opennlp.tools.chunker.ChunkerModel;
+import opennlp.tools.doccat.DoccatFactory;
+import opennlp.tools.doccat.DoccatModel;
+import opennlp.tools.ml.AbstractTrainer;
+import opennlp.tools.ml.maxent.GISTrainer;
+import opennlp.tools.ml.model.AbstractDataIndexer;
+import opennlp.tools.ml.model.AbstractModel;
+import opennlp.tools.ml.model.TwoPassDataIndexer;
+import opennlp.tools.ml.model.UniformPrior;
+import opennlp.tools.parser.Parse;
+import opennlp.tools.parser.Parser;
+import opennlp.tools.postag.POSModel;
+import opennlp.tools.postag.POSTaggerME;
+import opennlp.tools.util.TrainingParameters;
+
+import java.io.*;
+import java.util.HashMap;
+import java.util.Map;
+
+
+public abstract class BaseClassifier&lt;T extends Enum&gt; implements PooledObjectIntf&lt;IsoLanguage&gt; {
+    protected DoccatModel model;
+    protected double[] probs;
+    protected GeneratorInterface atcg;
+<span class="nc" id="L55">    protected Map&lt;String, String&gt; shortToLongName = new HashMap();</span>
+    protected IsoLanguage lang;
+    protected String name;
+    private int id;
+    private PoolContainer pc;
+
+    public BaseClassifier(DoccatModel model,
+                          GeneratorInterface atcg,
+                          IsoLanguage lang,
+                          String name,
+<span class="nc" id="L65">                          String shortNames[], String longNames[]) {</span>
+<span class="nc bnc" id="L66" title="All 2 branches missed.">        if (model == null) {</span>
+<span class="nc" id="L67">            probs = new double[0];</span>
+        } else {
+<span class="nc" id="L69">            probs = new double[model.getMaxentModel().getNumOutcomes()];</span>
+        }
+<span class="nc" id="L71">        this.model = model;</span>
+<span class="nc" id="L72">        this.atcg = atcg;</span>
+<span class="nc" id="L73">        this.name = name;</span>
+<span class="nc" id="L74">        this.lang = lang;</span>
+
+<span class="nc bnc" id="L76" title="All 2 branches missed.">        for (int i = 0; i &lt; shortNames.length; i++) {</span>
+<span class="nc" id="L77">            shortToLongName.put(shortNames[i], longNames[i]);</span>
+        }
+<span class="nc" id="L79">    }</span>
+
+    public static void train(File trainingFile, File outFile, File modelsDir, GeneratorInterface atcg, IsoLanguage lang) throws IOException {
+
+<span class="nc" id="L83">        Parser parser = getParser(modelsDir);</span>
+
+        // new
+<span class="nc" id="L86">        TrainingParameters trainingParameters = new TrainingParameters();</span>
+        //trainingParameters.put(AbstractTrainer.CUTOFF_PARAM, 1);
+<span class="nc" id="L88">        trainingParameters.put(AbstractDataIndexer.SORT_PARAM, false);</span>
+<span class="nc" id="L89">        TwoPassDataIndexer indexer = new TwoPassDataIndexer();</span>
+<span class="nc" id="L90">        indexer.init(trainingParameters, new HashMap&lt;&gt;());</span>
+
+<span class="nc" id="L92">        BaseEventStream es = new BaseEventStream(trainingFile.getAbsolutePath(), atcg, parser);</span>
+
+<span class="nc" id="L94">        indexer.index(es);</span>
+<span class="nc" id="L95">        AbstractModel model =</span>
+<span class="nc" id="L96">                new GISTrainer().trainModel(100,</span>
+                        indexer,
+                        new UniformPrior(), 1);
+
+<span class="nc" id="L100">        Map&lt;String, String&gt; manifestInfoEntries = new HashMap&lt;&gt;();</span>
+<span class="nc" id="L101">        new DoccatModel(&quot;en&quot;, model, manifestInfoEntries, new DoccatFactory()).serialize(new FileOutputStream(outFile));</span>
+<span class="nc" id="L102">    }</span>
+
+    private static Parser getParser(final File modelsDir) throws IOException {
+<span class="nc" id="L105">        InputStream chunkerStream = new FileInputStream(</span>
+                new File(modelsDir, &quot;en-chunker.bin&quot;));
+<span class="nc" id="L107">        ChunkerModel chunkerModel = new ChunkerModel(chunkerStream);</span>
+<span class="nc" id="L108">        ChunkerME chunker = new ChunkerME(chunkerModel);</span>
+<span class="nc" id="L109">        InputStream posStream = new FileInputStream(</span>
+                new File(modelsDir, &quot;en-pos-maxent.bin&quot;));
+<span class="nc" id="L111">        POSModel posModel = new POSModel(posStream);</span>
+<span class="nc" id="L112">        POSTaggerME tagger = new POSTaggerME(posModel);</span>
+<span class="nc" id="L113">        return new ChunkParser(chunker, tagger);</span>
+    }
+
+    public String getLongNameFromShort(String shortName) {
+<span class="nc" id="L117">        return shortToLongName.get(shortName);</span>
+    }
+
+    public String getClassification(Parse question) {
+<span class="nc" id="L121">        double[] probs = computeAnswerTypeProbs(question);</span>
+<span class="nc" id="L122">        return model.getMaxentModel().getBestOutcome(probs);</span>
+    }
+
+    public double[] computeAnswerTypeProbs(Parse question) {
+<span class="nc" id="L126">        String[] context = atcg.getContext(question);</span>
+<span class="nc" id="L127">        return model.getMaxentModel().eval(context, probs);</span>
+    }
+
+    public void trainDefault(File trainFile) throws IOException {
+<span class="nc" id="L131">        File modelsDir = IsoLanguage.OpenNLPRootPath.apply();</span>
+<span class="nc" id="L132">        File outFile = new File(modelsDir, getModelName());</span>
+<span class="nc" id="L133">        train(trainFile, outFile, modelsDir, atcg, Iso639Table.english);</span>
+<span class="nc" id="L134">    }</span>
+
+    public String getModelName() {
+<span class="nc" id="L137">        return Fmt.S(&quot;%s-answertype.bin&quot;, lang.getTwo());</span>
+    }
+
+    @Override
+    public int getGenerationId() {
+<span class="nc" id="L142">        return id;</span>
+    }
+
+    @Override
+    public void setGenerationId(final int id) {
+<span class="nc" id="L147">        this.id = id;</span>
+<span class="nc" id="L148">    }</span>
+
+    @Override
+    public void passivate() {
+
+<span class="nc" id="L153">    }</span>
+
+    @Override
+    public void activate() {
+
+<span class="nc" id="L158">    }</span>
+
+    @Override
+    public void setPoolContainer(final PoolContainer pc) {
+<span class="nc" id="L162">        this.pc = pc;</span>
+<span class="nc" id="L163">    }</span>
+
+    @Override
+    public void close() {
+
+<span class="nc" id="L168">    }</span>
+
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

@@ -1,0 +1,44 @@
+{
+  "$schema" : "https://json-schema.org/draft/2020-12/schema",
+  "$id" : "core_dm_versionable_object.schema.json",
+  "title" : "dm_versionable_object",
+  "x-hitorro-name" : "dm_versionable_object",
+  "type" : "object",
+  "properties" : {
+    "id" : {
+      "$ref" : "core_dm_id.schema.json",
+      "x-hitorro-groups" : [ "index", "store" ]
+    },
+    "times" : {
+      "$ref" : "core_dm_times.schema.json",
+      "x-hitorro-groups" : [ "index" ]
+    },
+    "metadata" : {
+      "$ref" : "core_dm_metadata.schema.json",
+      "x-hitorro-groups" : [ "index", "store" ]
+    },
+    "fullText" : {
+      "$ref" : "core_text.schema.json",
+      "x-hitorro-groups" : [ "index" ]
+    },
+    "categories" : {
+      "type" : "array",
+      "items" : {
+        "$ref" : "core_dm_category.schema.json"
+      },
+      "x-hitorro-groups" : [ "index" ]
+    },
+    "parent" : {
+      "$ref" : "core_dm_reference.schema.json",
+      "x-hitorro-groups" : [ "index" ]
+    },
+    "canonical" : {
+      "$ref" : "core_dm_reference.schema.json",
+      "x-hitorro-groups" : [ "index" ]
+    },
+    "container" : {
+      "$ref" : "core_dm_reference.schema.json",
+      "x-hitorro-groups" : [ "index" ]
+    }
+  }
+}

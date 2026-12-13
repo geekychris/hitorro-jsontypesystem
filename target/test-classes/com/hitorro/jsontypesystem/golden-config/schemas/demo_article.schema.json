@@ -1,0 +1,62 @@
+{
+  "$schema" : "https://json-schema.org/draft/2020-12/schema",
+  "$id" : "core_article.schema.json",
+  "title" : "article",
+  "x-hitorro-name" : "article",
+  "x-hitorro-super" : "sysobject",
+  "allOf" : [ {
+    "$ref" : "core_sysobject.schema.json"
+  }, {
+    "type" : "object",
+    "properties" : {
+      "author" : {
+        "$ref" : "core_string.schema.json",
+        "x-hitorro-groups" : [ {
+          "name" : "index",
+          "method" : "identifier"
+        } ]
+      },
+      "publication" : {
+        "$ref" : "core_string.schema.json",
+        "x-hitorro-groups" : [ {
+          "name" : "index",
+          "method" : "identifier"
+        } ]
+      },
+      "published_date" : {
+        "$ref" : "core_date.schema.json"
+      },
+      "category" : {
+        "type" : "array",
+        "items" : {
+          "$ref" : "core_string.schema.json"
+        },
+        "x-hitorro-groups" : [ {
+          "name" : "index",
+          "method" : "identifier",
+          "tags" : [ "basic" ]
+        } ]
+      },
+      "tags" : {
+        "type" : "array",
+        "items" : {
+          "$ref" : "core_string.schema.json"
+        },
+        "x-hitorro-groups" : [ {
+          "name" : "index",
+          "method" : "identifier",
+          "tags" : [ "basic" ]
+        } ]
+      },
+      "content" : {
+        "$ref" : "core_mls.schema.json"
+      },
+      "excerpt" : {
+        "$ref" : "core_mls.schema.json"
+      },
+      "source_url" : {
+        "$ref" : "core_url.schema.json"
+      }
+    }
+  } ]
+}

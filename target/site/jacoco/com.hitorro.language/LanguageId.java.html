@@ -1,0 +1,742 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>LanguageId.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">hitorro-jsontypesystem</a> &gt; <a href="index.source.html" class="el_package">com.hitorro.language</a> &gt; <span class="el_source">LanguageId.java</span></div><h1>LanguageId.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2006-2025 Chris Collins
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the &quot;Software&quot;), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all
+ * copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED &quot;AS IS&quot;, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
+ */
+package com.hitorro.language;
+
+import com.hitorro.util.basefile.filters.FileExtension;
+import com.hitorro.util.basefile.fs.BaseFile;
+import com.hitorro.util.core.string.Fmt;
+import com.hitorro.util.io.IOUtil;
+import com.hitorro.util.basefile.tools.EnvBaseFiles;
+
+import java.io.BufferedInputStream;
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Date;
+import java.util.HashMap;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Mechanism for guessing what language a chunk of text is.  This is a wrapper around the Nutch language identifier. We
+ * load this once and then all threads share the same instance.
+ * &lt;p/&gt;
+ * Includes helper methods to build extra NGP files (the nutch model). See LanguageId#buildModels
+ */
+public class LanguageId {
+<span class="fc" id="L51">	public static FileExtension TxtExt = new FileExtension(&quot;txt&quot;, true);</span>
+<span class="fc" id="L52">	protected static ThreadLocal&lt;LanguageId&gt; langData = new ThreadLocal();</span>
+<span class="fc" id="L53">	private final List&lt;NGramProfile&gt; profiles = new ArrayList();</span>
+
+<span class="fc" id="L55">	private LanguageId() {</span>
+		//TODO UPDATE
+		//Configuration config = new Configuration(false);
+		//config.setInt(&quot;lang.analyze.max.length&quot;, 5000);
+		//lid = new LanguageIdentifier(config);
+<span class="fc" id="L60">		BaseFile dir = EnvBaseFiles.getDataBaseFile().getChild(&quot;text/langid&quot;);</span>
+		try {
+<span class="nc" id="L62">			BaseFile[] ngrams = dir.listFiles();</span>
+<span class="nc bnc" id="L63" title="All 2 branches missed.">			for (BaseFile f : ngrams) {</span>
+<span class="nc" id="L64">				NGramProfile prof = new NGramProfile(f.getNameSansExtension(), 1, 100);</span>
+<span class="nc" id="L65">				prof.load(f.getDataInputStream());</span>
+<span class="nc" id="L66">				profiles.add(prof);</span>
+			}
+<span class="nc" id="L68">		} catch (IOException e) {</span>
+			// blow up
+<span class="nc" id="L70">		}</span>
+<span class="nc" id="L71">	}</span>
+
+	public synchronized static final LanguageId getInstance() {
+<span class="fc" id="L74">		LanguageId lid = langData.get();</span>
+<span class="pc bpc" id="L75" title="1 of 2 branches missed.">		if (lid == null) {</span>
+<span class="nc" id="L76">			lid = new LanguageId();</span>
+<span class="nc" id="L77">			langData.set(lid);</span>
+		}
+<span class="nc" id="L79">		return lid;</span>
+	}
+
+	/**
+	 * given an input structure of:
+	 * &lt;p/&gt;
+	 * /dir /&lt;iso639&gt; /*.txt
+	 * &lt;p/&gt;
+	 * Will generate ngp language profiles in the output directory of *.ngp where
+	 *
+	 * @param root
+	 * @param rootOutput
+	 * @throws IOException
+	 */
+	public static void buildModels(BaseFile root, BaseFile rootOutput) throws IOException {
+<span class="nc" id="L94">		rootOutput.mkdir();</span>
+<span class="nc" id="L95">		BaseFile[] dirs = root.listFiles();</span>
+<span class="nc bnc" id="L96" title="All 2 branches missed.">		for (BaseFile dir : dirs) {</span>
+<span class="nc bnc" id="L97" title="All 2 branches missed.">			if (dir.isDir()) {</span>
+<span class="nc" id="L98">				String lang = dir.getName();</span>
+<span class="nc" id="L99">				BaseFile[] files = dir.listFiles(TxtExt);</span>
+<span class="nc" id="L100">				java.io.InputStream[] isArr = new java.io.InputStream[files.length];</span>
+<span class="nc bnc" id="L101" title="All 2 branches missed.">				for (int i = 0; i &lt; files.length; i++) {</span>
+<span class="nc" id="L102">					isArr[i] = files[i].getDataInputStream();</span>
+				}
+<span class="nc" id="L104">				java.io.InputStream is = IOUtil.getBookshelfInputStream(isArr);</span>
+<span class="nc" id="L105">				NGramProfile prof = NGramProfile.create(lang, is, &quot;utf-8&quot;);</span>
+<span class="nc" id="L106">				BaseFile outFile = rootOutput.getChild(Fmt.S(&quot;%s.ngp&quot;, lang));</span>
+<span class="nc" id="L107">				OutputStream os = outFile.getDataOutputStream();</span>
+<span class="nc" id="L108">				prof.save(os);</span>
+<span class="nc" id="L109">				os.flush();</span>
+<span class="nc" id="L110">				os.close();</span>
+			}
+		}
+<span class="nc" id="L113">	}</span>
+
+	public String getLanguage639(String content) {
+<span class="nc" id="L116">		NGramProfile prof = new NGramProfile(&quot;&quot;, 0, 100);</span>
+<span class="nc" id="L117">		StringBuilder builder = new StringBuilder(content);</span>
+<span class="nc" id="L118">		prof.analyze(builder);</span>
+
+<span class="nc" id="L120">		float score = 100;</span>
+<span class="nc" id="L121">		NGramProfile winner = null;</span>
+<span class="nc bnc" id="L122" title="All 2 branches missed.">		for (NGramProfile p : profiles) {</span>
+<span class="nc" id="L123">			float s = p.getSimilarity(prof);</span>
+<span class="nc bnc" id="L124" title="All 2 branches missed.">			if (s &lt; score) {</span>
+<span class="nc" id="L125">				winner = p;</span>
+<span class="nc" id="L126">				score = s;</span>
+			}
+<span class="nc" id="L128">		}</span>
+<span class="nc bnc" id="L129" title="All 2 branches missed.">		if (winner == null) {</span>
+<span class="nc" id="L130">			return null;</span>
+		}
+
+<span class="nc" id="L133">		return winner.getName();</span>
+	}
+}
+
+class NGramProfile {
+	/**
+	 * The minimum length allowed for a ngram.
+	 */
+	final static int ABSOLUTE_MIN_NGRAM_LENGTH = 1;
+
+	/**
+	 * The maximum length allowed for a ngram.
+	 */
+	final static int ABSOLUTE_MAX_NGRAM_LENGTH = 4;
+
+	/**
+	 * The default min length of ngram
+	 */
+	final static int DEFAULT_MIN_NGRAM_LENGTH = 3;
+
+	/**
+	 * The default max length of ngram
+	 */
+	final static int DEFAULT_MAX_NGRAM_LENGTH = 3;
+
+	/**
+	 * The ngram profile file extension
+	 */
+	static final String FILE_EXTENSION = &quot;ngp&quot;;
+
+	/**
+	 * The profile max size (number of ngrams of the same size)
+	 */
+	static final int MAX_SIZE = 1000;
+
+	/**
+	 * separator char
+	 */
+	static final char SEPARATOR = '_';
+	/**
+	 * The String form of the separator char
+	 */
+<span class="nc" id="L175">	private final static String SEP_CHARSEQ = String.valueOf(SEPARATOR);</span>
+
+
+	/**
+	 * The profile's name
+	 */
+<span class="nc" id="L181">	private String name = null;</span>
+
+	/**
+	 * The NGrams of this profile sorted on the number of occurences
+	 */
+<span class="nc" id="L186">	private List&lt;NGramEntry&gt; sorted = null;</span>
+
+	/**
+	 * The min length of ngram
+	 */
+<span class="nc" id="L191">	private int minLength = DEFAULT_MIN_NGRAM_LENGTH;</span>
+
+	/**
+	 * The max length of ngram
+	 */
+<span class="nc" id="L196">	private int maxLength = DEFAULT_MAX_NGRAM_LENGTH;</span>
+
+	/**
+	 * The total number of ngrams occurences
+	 */
+<span class="nc" id="L201">	private int[] ngramcounts = null;</span>
+
+	/**
+	 * An index of the ngrams of the profile
+	 */
+<span class="nc" id="L206">	private Map&lt;CharSequence, NGramEntry&gt; ngrams = null;</span>
+
+	/**
+	 * A StringBuffer used during analysis
+	 */
+<span class="nc" id="L211">	private final QuickStringBuffer word = new QuickStringBuffer();</span>
+
+
+	/**
+	 * Construct a new ngram profile
+	 *
+	 * @param name   is the name of the profile
+	 * @param minlen is the min length of ngram sequences
+	 * @param maxlen is the max length of ngram sequences
+	 */
+<span class="nc" id="L221">	public NGramProfile(String name, int minlen, int maxlen) {</span>
+		// TODO: Compute the initial capacity using minlen and maxlen.
+<span class="nc" id="L223">		this.ngrams = new HashMap&lt;CharSequence, NGramEntry&gt;(4000);</span>
+<span class="nc" id="L224">		this.minLength = minlen;</span>
+<span class="nc" id="L225">		this.maxLength = maxlen;</span>
+<span class="nc" id="L226">		this.name = name;</span>
+<span class="nc" id="L227">	}</span>
+
+	/**
+	 * Create a new Language profile from (preferably quite large) text file
+	 *
+	 * @param name     is thename of profile
+	 * @param is       is the stream to read
+	 * @param encoding is the encoding of stream
+	 */
+	public static NGramProfile create(String name, InputStream is, String encoding) {
+
+<span class="nc" id="L238">		NGramProfile newProfile = new NGramProfile(name, ABSOLUTE_MIN_NGRAM_LENGTH,</span>
+				ABSOLUTE_MAX_NGRAM_LENGTH);
+<span class="nc" id="L240">		BufferedInputStream bis = new BufferedInputStream(is);</span>
+
+<span class="nc" id="L242">		byte[] buffer = new byte[4096];</span>
+<span class="nc" id="L243">		StringBuilder text = new StringBuilder();</span>
+		int len;
+
+		try {
+<span class="nc bnc" id="L247" title="All 2 branches missed.">			while ((len = bis.read(buffer)) != -1) {</span>
+<span class="nc" id="L248">				text.append(new String(buffer, 0, len, encoding));</span>
+			}
+<span class="nc" id="L250">		} catch (IOException e) {</span>
+			//log this
+<span class="nc" id="L252">		}</span>
+
+<span class="nc" id="L254">		newProfile.analyze(text);</span>
+<span class="nc" id="L255">		return newProfile;</span>
+	}
+
+	/**
+	 * @return Returns the name.
+	 */
+	public String getName() {
+<span class="nc" id="L262">		return name;</span>
+	}
+
+	/**
+	 * Add ngrams from a single word to this profile
+	 *
+	 * @param word is the word to put
+	 */
+	public void add(StringBuffer word) {
+<span class="nc bnc" id="L271" title="All 4 branches missed.">		for (int i = minLength; (i &lt;= maxLength) &amp;&amp; (i &lt; word.length()); i++) {</span>
+<span class="nc" id="L272">			add(word, i);</span>
+		}
+<span class="nc" id="L274">	}</span>
+
+	/**
+	 * Add the last NGrams from the specified word.
+	 */
+	private void add(QuickStringBuffer word) {
+<span class="nc" id="L280">		int wlen = word.length();</span>
+<span class="nc bnc" id="L281" title="All 2 branches missed.">		if (wlen &gt;= minLength) {</span>
+<span class="nc" id="L282">			int max = Math.min(maxLength, wlen);</span>
+<span class="nc bnc" id="L283" title="All 2 branches missed.">			for (int i = minLength; i &lt;= max; i++) {</span>
+<span class="nc" id="L284">				add(word.subSequence(wlen - i, wlen));</span>
+			}
+		}
+<span class="nc" id="L287">	}</span>
+
+	private void add(CharSequence cs) {
+
+<span class="nc bnc" id="L291" title="All 2 branches missed.">		if (cs.equals(SEP_CHARSEQ)) {</span>
+<span class="nc" id="L292">			return;</span>
+		}
+<span class="nc" id="L294">		NGramEntry nge = ngrams.get(cs);</span>
+<span class="nc bnc" id="L295" title="All 2 branches missed.">		if (nge == null) {</span>
+<span class="nc" id="L296">			nge = new NGramEntry(cs);</span>
+<span class="nc" id="L297">			ngrams.put(cs, nge);</span>
+		}
+<span class="nc" id="L299">		nge.inc();</span>
+<span class="nc" id="L300">	}</span>
+
+	/**
+	 * Analyze a piece of text
+	 *
+	 * @param text the text to be analyzed
+	 */
+	public void analyze(StringBuilder text) {
+
+<span class="nc bnc" id="L309" title="All 2 branches missed.">		if (ngrams != null) {</span>
+<span class="nc" id="L310">			ngrams.clear();</span>
+<span class="nc" id="L311">			sorted = null;</span>
+<span class="nc" id="L312">			ngramcounts = null;</span>
+		}
+
+<span class="nc" id="L315">		word.clear().append(SEPARATOR);</span>
+<span class="nc bnc" id="L316" title="All 2 branches missed.">		for (int i = 0; i &lt; text.length(); i++) {</span>
+<span class="nc" id="L317">			char c = Character.toLowerCase(text.charAt(i));</span>
+
+<span class="nc bnc" id="L319" title="All 2 branches missed.">			if (Character.isLetter(c)) {</span>
+<span class="nc" id="L320">				add(word.append(c));</span>
+			} else {
+				//found word boundary
+<span class="nc bnc" id="L323" title="All 2 branches missed.">				if (word.length() &gt; 1) {</span>
+					//we have a word!
+<span class="nc" id="L325">					add(word.append(SEPARATOR));</span>
+<span class="nc" id="L326">					word.clear().append(SEPARATOR);</span>
+				}
+			}
+		}
+
+<span class="nc bnc" id="L331" title="All 2 branches missed.">		if (word.length() &gt; 1) {</span>
+			//we have a word!
+<span class="nc" id="L333">			add(word.append(SEPARATOR));</span>
+		}
+<span class="nc" id="L335">		normalize();</span>
+<span class="nc" id="L336">	}</span>
+
+	/**
+	 * @param word
+	 * @param n    sequence length
+	 */
+	private void add(StringBuffer word, int n) {
+<span class="nc bnc" id="L343" title="All 2 branches missed.">		for (int i = 0; i &lt;= word.length() - n; i++) {</span>
+<span class="nc" id="L344">			add(word.subSequence(i, i + n));</span>
+		}
+<span class="nc" id="L346">	}</span>
+
+	/**
+	 * Normalize the profile (calculates the ngrams frequencies)
+	 */
+	protected void normalize() {
+
+<span class="nc" id="L353">		NGramEntry e = null;</span>
+		//List sorted = getSorted();
+<span class="nc" id="L355">		Iterator&lt;NGramEntry&gt; i = ngrams.values().iterator();</span>
+
+		// Calculate ngramcount if not already done
+<span class="nc bnc" id="L358" title="All 2 branches missed.">		if (ngramcounts == null) {</span>
+<span class="nc" id="L359">			ngramcounts = new int[maxLength + 1];</span>
+<span class="nc bnc" id="L360" title="All 2 branches missed.">			while (i.hasNext()) {</span>
+<span class="nc" id="L361">				e = i.next();</span>
+<span class="nc" id="L362">				ngramcounts[e.size()] += e.count;</span>
+			}
+		}
+
+<span class="nc" id="L366">		i = ngrams.values().iterator();</span>
+<span class="nc bnc" id="L367" title="All 2 branches missed.">		while (i.hasNext()) {</span>
+<span class="nc" id="L368">			e = i.next();</span>
+<span class="nc" id="L369">			e.frequency = (float) e.count / (float) ngramcounts[e.size()];</span>
+		}
+<span class="nc" id="L371">	}</span>
+
+	/**
+	 * Return a sorted list of ngrams (sort done by 1. frequency 2. sequence)
+	 *
+	 * @return sorted vector of ngrams
+	 */
+	public List&lt;NGramEntry&gt; getSorted() {
+		// make sure sorting is done only once
+<span class="nc bnc" id="L380" title="All 2 branches missed.">		if (sorted == null) {</span>
+<span class="nc" id="L381">			sorted = new ArrayList&lt;NGramEntry&gt;(ngrams.values());</span>
+<span class="nc" id="L382">			Collections.sort(sorted);</span>
+
+			// trim at NGRAM_LENGTH entries
+<span class="nc bnc" id="L385" title="All 2 branches missed.">			if (sorted.size() &gt; MAX_SIZE) {</span>
+<span class="nc" id="L386">				sorted = sorted.subList(0, MAX_SIZE);</span>
+			}
+		}
+<span class="nc" id="L389">		return sorted;</span>
+	}
+
+	// Inherited JavaDoc
+	public String toString() {
+
+<span class="nc" id="L395">		StringBuffer s = new StringBuffer().append(&quot;NGramProfile: &quot;)</span>
+<span class="nc" id="L396">				.append(name).append(&quot;\n&quot;);</span>
+
+<span class="nc" id="L398">		Iterator&lt;NGramEntry&gt; i = getSorted().iterator();</span>
+
+<span class="nc bnc" id="L400" title="All 2 branches missed.">		while (i.hasNext()) {</span>
+<span class="nc" id="L401">			NGramEntry entry = i.next();</span>
+<span class="nc" id="L402">			s.append(&quot;[&quot;).append(entry.seq)</span>
+<span class="nc" id="L403">					.append(&quot;/&quot;).append(entry.count)</span>
+<span class="nc" id="L404">					.append(&quot;/&quot;).append(entry.frequency).append(&quot;]\n&quot;);</span>
+<span class="nc" id="L405">		}</span>
+<span class="nc" id="L406">		return s.toString();</span>
+	}
+
+	/**
+	 * Calculate a score how well NGramProfiles match each other
+	 *
+	 * @param another ngram profile to compare against
+	 * @return similarity 0=exact match
+	 */
+	public float getSimilarity(NGramProfile another) {
+
+<span class="nc" id="L417">		float sum = 0;</span>
+
+		try {
+<span class="nc" id="L420">			Iterator&lt;NGramEntry&gt; i = another.getSorted().iterator();</span>
+<span class="nc bnc" id="L421" title="All 2 branches missed.">			while (i.hasNext()) {</span>
+<span class="nc" id="L422">				NGramEntry other = i.next();</span>
+<span class="nc bnc" id="L423" title="All 2 branches missed.">				if (ngrams.containsKey(other.seq)) {</span>
+<span class="nc" id="L424">					sum += Math.abs((other.frequency -</span>
+<span class="nc" id="L425">							ngrams.get(other.seq).frequency)) / 2;</span>
+				} else {
+<span class="nc" id="L427">					sum += other.frequency;</span>
+				}
+<span class="nc" id="L429">			}</span>
+<span class="nc" id="L430">			i = getSorted().iterator();</span>
+<span class="nc bnc" id="L431" title="All 2 branches missed.">			while (i.hasNext()) {</span>
+<span class="nc" id="L432">				NGramEntry other = i.next();</span>
+<span class="nc bnc" id="L433" title="All 2 branches missed.">				if (another.ngrams.containsKey(other.seq)) {</span>
+<span class="nc" id="L434">					sum += Math.abs((other.frequency -</span>
+<span class="nc" id="L435">							another.ngrams.get(other.seq).frequency)) / 2;</span>
+				} else {
+<span class="nc" id="L437">					sum += other.frequency;</span>
+				}
+<span class="nc" id="L439">			}</span>
+<span class="nc" id="L440">		} catch (Exception e) {</span>
+			//log
+<span class="nc" id="L442">		}</span>
+<span class="nc" id="L443">		return sum;</span>
+	}
+
+	/**
+	 * Loads a ngram profile from an InputStream
+	 * (assumes UTF-8 encoded content)
+	 *
+	 * @param is the InputStream to read
+	 */
+	public void load(InputStream is) throws IOException {
+
+<span class="nc" id="L454">		ngrams.clear();</span>
+<span class="nc" id="L455">		ngramcounts = new int[maxLength + 1];</span>
+<span class="nc" id="L456">		BufferedReader reader = new BufferedReader(new InputStreamReader(is, java.nio.charset.StandardCharsets.UTF_8));</span>
+<span class="nc" id="L457">		String line = null;</span>
+
+<span class="nc bnc" id="L459" title="All 2 branches missed.">		while ((line = reader.readLine()) != null) {</span>
+
+			// # starts a comment line
+<span class="nc bnc" id="L462" title="All 2 branches missed.">			if (line.charAt(0) != '#') {</span>
+<span class="nc" id="L463">				int spacepos = line.indexOf(' ');</span>
+<span class="nc" id="L464">				String ngramsequence = line.substring(0, spacepos).trim();</span>
+<span class="nc" id="L465">				int len = ngramsequence.length();</span>
+<span class="nc bnc" id="L466" title="All 4 branches missed.">				if ((len &gt;= minLength) &amp;&amp; (len &lt;= maxLength)) {</span>
+<span class="nc" id="L467">					int ngramcount = Integer.parseInt(line.substring(spacepos + 1));</span>
+<span class="nc" id="L468">					NGramEntry en = new NGramEntry(ngramsequence, ngramcount);</span>
+<span class="nc" id="L469">					ngrams.put(en.getSeq(), en);</span>
+<span class="nc" id="L470">					ngramcounts[len] += ngramcount;</span>
+				}
+<span class="nc" id="L472">			}</span>
+		}
+<span class="nc" id="L474">		normalize();</span>
+<span class="nc" id="L475">	}</span>
+
+	/**
+	 * Writes NGramProfile content into OutputStream, content is outputted with
+	 * UTF-8 encoding
+	 *
+	 * @param os the Stream to output to
+	 * @throws IOException
+	 */
+	public void save(OutputStream os) throws IOException {
+
+		// Write header
+<span class="nc" id="L487">		os.write((&quot;# NgramProfile generated at &quot; + new Date() +</span>
+<span class="nc" id="L488">				&quot; for Nutch Language Identification\n&quot;).getBytes());</span>
+
+		// And then each ngram
+
+		// First dispatch ngrams in many lists depending on their size
+		// (one list for each size, in order to store MAX_SIZE ngrams for each
+		// size of ngram)
+<span class="nc" id="L495">		List&lt;NGramEntry&gt; list = new ArrayList&lt;NGramEntry&gt;();</span>
+<span class="nc" id="L496">		List&lt;NGramEntry&gt; sublist = new ArrayList&lt;NGramEntry&gt;();</span>
+<span class="nc" id="L497">		NGramEntry[] entries = ngrams.values().toArray(new NGramEntry[ngrams.size()]);</span>
+<span class="nc bnc" id="L498" title="All 2 branches missed.">		for (int i = minLength; i &lt;= maxLength; i++) {</span>
+<span class="nc bnc" id="L499" title="All 2 branches missed.">			for (int j = 0; j &lt; entries.length; j++) {</span>
+<span class="nc bnc" id="L500" title="All 2 branches missed.">				if (entries[j].getSeq().length() == i) {</span>
+<span class="nc" id="L501">					sublist.add(entries[j]);</span>
+				}
+			}
+<span class="nc" id="L504">			Collections.sort(sublist);</span>
+<span class="nc bnc" id="L505" title="All 2 branches missed.">			if (sublist.size() &gt; MAX_SIZE) {</span>
+<span class="nc" id="L506">				sublist = sublist.subList(0, MAX_SIZE);</span>
+			}
+<span class="nc" id="L508">			list.addAll(sublist);</span>
+<span class="nc" id="L509">			sublist.clear();</span>
+		}
+<span class="nc bnc" id="L511" title="All 2 branches missed.">		for (int i = 0; i &lt; list.size(); i++) {</span>
+<span class="nc" id="L512">			NGramEntry e = list.get(i);</span>
+<span class="nc" id="L513">			String line = e.toString() + &quot; &quot; + e.getCount() + &quot;\n&quot;;</span>
+<span class="nc" id="L514">			os.write(line.getBytes(java.nio.charset.StandardCharsets.UTF_8));</span>
+		}
+<span class="nc" id="L516">		os.flush();</span>
+<span class="nc" id="L517">	}</span>
+
+	/**
+	 * Inner class that describes a NGram
+	 */
+	class NGramEntry implements Comparable&lt;NGramEntry&gt; {
+
+		/**
+		 * The sequence of characters of the ngram
+		 */
+<span class="nc" id="L527">		CharSequence seq = null;</span>
+		/**
+		 * The NGRamProfile this NGram is related to
+		 */
+<span class="nc" id="L531">		private NGramProfile profile = null;</span>
+		/**
+		 * The number of occurences of this ngram in its profile
+		 */
+<span class="nc" id="L535">		private int count = 0;</span>
+
+		/**
+		 * The frequency of this ngram in its profile
+		 */
+<span class="nc" id="L540">		private float frequency = 0.0F;</span>
+
+
+		/**
+		 * Constructs a new NGramEntry
+		 *
+		 * @param seq is the sequence of characters of the ngram
+		 */
+<span class="nc" id="L548">		public NGramEntry(CharSequence seq) {</span>
+<span class="nc" id="L549">			this.seq = seq;</span>
+<span class="nc" id="L550">		}</span>
+
+		/**
+		 * Constructs a new NGramEntry
+		 *
+		 * @param seq   is the sequence of characters of the ngram
+		 * @param count is the number of occurences of this ngram
+		 */
+<span class="nc" id="L558">		public NGramEntry(String seq, int count) {</span>
+<span class="nc" id="L559">			this.seq = new StringBuffer(seq).subSequence(0, seq.length());</span>
+<span class="nc" id="L560">			this.count = count;</span>
+<span class="nc" id="L561">		}</span>
+
+
+		/**
+		 * Returns the number of occurences of this ngram in its profile
+		 *
+		 * @return the number of occurences of this ngram in its profile
+		 */
+		public int getCount() {
+<span class="nc" id="L570">			return count;</span>
+		}
+
+		/**
+		 * Returns the frequency of this ngram in its profile
+		 *
+		 * @return the frequency of this ngram in its profile
+		 */
+		public float getFrequency() {
+<span class="nc" id="L579">			return frequency;</span>
+		}
+
+		/**
+		 * Returns the sequence of characters of this ngram
+		 *
+		 * @return the sequence of characters of this ngram
+		 */
+		public CharSequence getSeq() {
+<span class="nc" id="L588">			return seq;</span>
+		}
+
+		/**
+		 * Returns the size of this ngram
+		 *
+		 * @return the size of this ngram
+		 */
+		public int size() {
+<span class="nc" id="L597">			return seq.length();</span>
+		}
+
+		// Inherited JavaDoc
+		public int compareTo(NGramEntry ngram) {
+<span class="nc" id="L602">			int diff = Float.compare(ngram.getFrequency(), frequency);</span>
+<span class="nc bnc" id="L603" title="All 2 branches missed.">			if (diff != 0) {</span>
+<span class="nc" id="L604">				return diff;</span>
+			} else {
+<span class="nc" id="L606">				return (toString().compareTo(ngram.toString()));</span>
+			}
+		}
+
+		/**
+		 * Increments the number of occurences of this ngram.
+		 */
+		public void inc() {
+<span class="nc" id="L614">			count++;</span>
+<span class="nc" id="L615">		}</span>
+
+		/**
+		 * Returns the profile associated to this ngram
+		 *
+		 * @return the profile associated to this ngram
+		 */
+		public NGramProfile getProfile() {
+<span class="nc" id="L623">			return profile;</span>
+		}
+
+		/**
+		 * Associated a profile to this ngram
+		 *
+		 * @param profile is the profile associated to this ngram
+		 */
+		public void setProfile(NGramProfile profile) {
+<span class="nc" id="L632">			this.profile = profile;</span>
+<span class="nc" id="L633">		}</span>
+
+		// Inherited JavaDoc
+		public String toString() {
+<span class="nc" id="L637">			return seq.toString();</span>
+		}
+
+		// Inherited JavaDoc
+		public int hashCode() {
+<span class="nc" id="L642">			return seq.hashCode();</span>
+		}
+
+		// Inherited JavaDoc
+		public boolean equals(Object obj) {
+
+<span class="nc" id="L648">			NGramEntry ngram = null;</span>
+			try {
+<span class="nc" id="L650">				ngram = (NGramEntry) obj;</span>
+<span class="nc" id="L651">				return ngram.seq.equals(seq);</span>
+<span class="nc" id="L652">			} catch (Exception e) {</span>
+<span class="nc" id="L653">				return false;</span>
+			}
+		}
+	}
+
+
+	private class QuickStringBuffer implements CharSequence {
+
+		private char[] value;
+
+		private int count;
+
+		QuickStringBuffer() {
+<span class="nc" id="L666">			this(16);</span>
+<span class="nc" id="L667">		}</span>
+
+<span class="nc" id="L669">		QuickStringBuffer(char[] value) {</span>
+<span class="nc" id="L670">			this.value = value;</span>
+<span class="nc" id="L671">			count = value.length;</span>
+<span class="nc" id="L672">		}</span>
+
+<span class="nc" id="L674">		QuickStringBuffer(int length) {</span>
+<span class="nc" id="L675">			value = new char[length];</span>
+<span class="nc" id="L676">		}</span>
+
+		QuickStringBuffer(String str) {
+<span class="nc" id="L679">			this(str.length() + 16);</span>
+<span class="nc" id="L680">			append(str);</span>
+<span class="nc" id="L681">		}</span>
+
+		public int length() {
+<span class="nc" id="L684">			return count;</span>
+		}
+
+		private void expandCapacity(int minimumCapacity) {
+<span class="nc" id="L688">			int newCapacity = (value.length + 1) * 2;</span>
+<span class="nc bnc" id="L689" title="All 2 branches missed.">			if (newCapacity &lt; 0) {</span>
+<span class="nc" id="L690">				newCapacity = Integer.MAX_VALUE;</span>
+<span class="nc bnc" id="L691" title="All 2 branches missed.">			} else if (minimumCapacity &gt; newCapacity) {</span>
+<span class="nc" id="L692">				newCapacity = minimumCapacity;</span>
+			}
+
+<span class="nc" id="L695">			char[] newValue = new char[newCapacity];</span>
+<span class="nc" id="L696">			System.arraycopy(value, 0, newValue, 0, count);</span>
+<span class="nc" id="L697">			value = newValue;</span>
+<span class="nc" id="L698">		}</span>
+
+		QuickStringBuffer clear() {
+<span class="nc" id="L701">			count = 0;</span>
+<span class="nc" id="L702">			return this;</span>
+		}
+
+		public char charAt(int index) {
+<span class="nc" id="L706">			return value[index];</span>
+		}
+
+		QuickStringBuffer append(String str) {
+<span class="nc bnc" id="L710" title="All 2 branches missed.">			if (str == null) {</span>
+<span class="nc" id="L711">				str = String.valueOf(str);</span>
+			}
+
+<span class="nc" id="L714">			int len = str.length();</span>
+<span class="nc" id="L715">			int newcount = count + len;</span>
+<span class="nc bnc" id="L716" title="All 2 branches missed.">			if (newcount &gt; value.length) {</span>
+<span class="nc" id="L717">				expandCapacity(newcount);</span>
+			}
+<span class="nc" id="L719">			str.getChars(0, len, value, count);</span>
+<span class="nc" id="L720">			count = newcount;</span>
+<span class="nc" id="L721">			return this;</span>
+		}
+
+		QuickStringBuffer append(char c) {
+<span class="nc" id="L725">			int newcount = count + 1;</span>
+<span class="nc bnc" id="L726" title="All 2 branches missed.">			if (newcount &gt; value.length) {</span>
+<span class="nc" id="L727">				expandCapacity(newcount);</span>
+			}
+<span class="nc" id="L729">			value[count++] = c;</span>
+<span class="nc" id="L730">			return this;</span>
+		}
+
+		public CharSequence subSequence(int start, int end) {
+<span class="nc" id="L734">			return new String(value, start, end - start);</span>
+		}
+
+		public String toString() {
+<span class="nc" id="L738">			return new String(this.value);</span>
+		}
+	}
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

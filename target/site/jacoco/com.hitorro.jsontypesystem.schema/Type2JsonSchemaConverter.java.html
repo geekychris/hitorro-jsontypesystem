@@ -1,0 +1,238 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>Type2JsonSchemaConverter.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">hitorro-jsontypesystem</a> &gt; <a href="index.source.html" class="el_package">com.hitorro.jsontypesystem.schema</a> &gt; <span class="el_source">Type2JsonSchemaConverter.java</span></div><h1>Type2JsonSchemaConverter.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2006-2025 Chris Collins
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the &quot;Software&quot;), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all
+ * copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED &quot;AS IS&quot;, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
+ */
+package com.hitorro.jsontypesystem.schema;
+
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.JsonNodeFactory;
+import tools.jackson.databind.node.ObjectNode;
+import com.hitorro.jsontypesystem.IndexSeeker;
+import com.hitorro.jsontypesystem.Type;
+import com.hitorro.util.typesystem.TypeFieldDataType;
+
+import static com.hitorro.jsontypesystem.schema.HiTorroSchemaConstants.*;
+import com.hitorro.util.json.JsonValues;
+
+public class Type2JsonSchemaConverter {
+
+<span class="nc" id="L37">	public enum RefStyle {</span>
+		/** Bundled: $ref uses &quot;#/$defs/core_string&quot; */
+<span class="nc" id="L39">		BUNDLED,</span>
+		/** File-based: $ref uses &quot;core_string.schema.json&quot; */
+<span class="nc" id="L41">		FILE</span>
+	}
+
+	private final RefStyle refStyle;
+
+	public Type2JsonSchemaConverter() {
+<span class="nc" id="L47">		this(RefStyle.BUNDLED);</span>
+<span class="nc" id="L48">	}</span>
+
+<span class="nc" id="L50">	public Type2JsonSchemaConverter(RefStyle refStyle) {</span>
+<span class="nc" id="L51">		this.refStyle = refStyle;</span>
+<span class="nc" id="L52">	}</span>
+
+	public ObjectNode convert(Type type) {
+<span class="nc" id="L55">		ObjectNode schema = JsonNodeFactory.instance.objectNode();</span>
+<span class="nc" id="L56">		schema.put(&quot;$schema&quot;, SCHEMA_URI);</span>
+
+<span class="nc" id="L58">		String typeName = type.getName();</span>
+<span class="nc" id="L59">		String configName = getConfigName(type);</span>
+
+<span class="nc bnc" id="L61" title="All 2 branches missed.">		if (refStyle == RefStyle.FILE) {</span>
+<span class="nc" id="L62">			schema.put(&quot;$id&quot;, configName + &quot;.schema.json&quot;);</span>
+		}
+
+<span class="nc" id="L65">		schema.put(&quot;title&quot;, typeName);</span>
+<span class="nc" id="L66">		schema.put(X_HITORRO_NAME, typeName);</span>
+
+<span class="nc bnc" id="L68" title="All 2 branches missed.">		if (type.isPrimitiveType()) {</span>
+<span class="nc" id="L69">			return convertPrimitive(schema, type);</span>
+		}
+
+<span class="nc" id="L72">		return convertComposite(schema, type);</span>
+	}
+
+	private ObjectNode convertPrimitive(ObjectNode schema, Type type) {
+<span class="nc" id="L76">		TypeFieldDataType pt = type.getPrimitiveType();</span>
+<span class="nc" id="L77">		schema.put(&quot;type&quot;, mapPrimitiveToJsonSchemaType(pt));</span>
+<span class="nc" id="L78">		schema.put(X_HITORRO_PRIMITIVETYPE, pt.getShortName());</span>
+<span class="nc" id="L79">		return schema;</span>
+	}
+
+	private ObjectNode convertComposite(ObjectNode schema, Type type) {
+<span class="nc" id="L83">		Type superType = type.getSuper();</span>
+<span class="nc" id="L84">		JsonNode metaNode = type.getMetaNode();</span>
+
+		// Handle index seeker
+<span class="nc" id="L87">		IndexSeeker indexSeeker = type.getIndexSeeker();</span>
+<span class="nc bnc" id="L88" title="All 4 branches missed.">		if (indexSeeker != null &amp;&amp; metaNode != null) {</span>
+<span class="nc" id="L89">			JsonNode seekerNode = metaNode.get(&quot;indexseeker&quot;);</span>
+<span class="nc bnc" id="L90" title="All 2 branches missed.">			if (seekerNode != null) {</span>
+<span class="nc" id="L91">				schema.set(X_HITORRO_INDEXSEEKER, seekerNode.deepCopy());</span>
+			}
+		}
+
+		// Handle fetchlang
+<span class="nc bnc" id="L96" title="All 2 branches missed.">		if (type.fetchLang()) {</span>
+<span class="nc" id="L97">			schema.put(X_HITORRO_FETCHLANG, true);</span>
+		}
+
+<span class="nc bnc" id="L100" title="All 2 branches missed.">		if (superType != null) {</span>
+			// Inheritance via allOf
+<span class="nc" id="L102">			schema.put(X_HITORRO_SUPER, superType.getName());</span>
+<span class="nc" id="L103">			ArrayNode allOf = JsonNodeFactory.instance.arrayNode();</span>
+
+<span class="nc" id="L105">			ObjectNode superRef = JsonNodeFactory.instance.objectNode();</span>
+<span class="nc" id="L106">			superRef.put(&quot;$ref&quot;, makeRef(getConfigName(superType)));</span>
+<span class="nc" id="L107">			allOf.add(superRef);</span>
+
+<span class="nc" id="L109">			ObjectNode ownProps = JsonNodeFactory.instance.objectNode();</span>
+<span class="nc" id="L110">			ownProps.put(&quot;type&quot;, &quot;object&quot;);</span>
+<span class="nc" id="L111">			addProperties(ownProps, type);</span>
+<span class="nc" id="L112">			allOf.add(ownProps);</span>
+
+<span class="nc" id="L114">			schema.set(&quot;allOf&quot;, allOf);</span>
+<span class="nc" id="L115">		} else {</span>
+<span class="nc" id="L116">			schema.put(&quot;type&quot;, &quot;object&quot;);</span>
+<span class="nc" id="L117">			addProperties(schema, type);</span>
+		}
+
+<span class="nc" id="L120">		return schema;</span>
+	}
+
+	private void addProperties(ObjectNode target, Type type) {
+<span class="nc" id="L124">		JsonNode metaNode = type.getMetaNode();</span>
+<span class="nc bnc" id="L125" title="All 2 branches missed.">		if (metaNode == null) {</span>
+<span class="nc" id="L126">			return;</span>
+		}
+
+<span class="nc" id="L129">		JsonNode fieldsNode = metaNode.get(&quot;fields&quot;);</span>
+<span class="nc bnc" id="L130" title="All 4 branches missed.">		if (fieldsNode == null || !fieldsNode.isArray()) {</span>
+<span class="nc" id="L131">			return;</span>
+		}
+
+<span class="nc" id="L134">		ObjectNode properties = JsonNodeFactory.instance.objectNode();</span>
+
+<span class="nc bnc" id="L136" title="All 2 branches missed.">		for (JsonNode fieldMeta : fieldsNode) {</span>
+<span class="nc bnc" id="L137" title="All 2 branches missed.">			String fieldName = fieldMeta.has(&quot;name&quot;) ? JsonValues.asText(fieldMeta.get(&quot;name&quot;)) : null;</span>
+<span class="nc bnc" id="L138" title="All 2 branches missed.">			if (fieldName == null) {</span>
+<span class="nc" id="L139">				continue;</span>
+			}
+<span class="nc bnc" id="L141" title="All 2 branches missed.">			String fieldTypeName = fieldMeta.has(&quot;type&quot;) ? JsonValues.asText(fieldMeta.get(&quot;type&quot;)) : null;</span>
+<span class="nc bnc" id="L142" title="All 2 branches missed.">			if (fieldTypeName == null) {</span>
+<span class="nc" id="L143">				continue;</span>
+			}
+
+<span class="nc bnc" id="L146" title="All 4 branches missed.">			boolean isVector = fieldMeta.has(&quot;vector&quot;) &amp;&amp; JsonValues.asBoolean(fieldMeta.get(&quot;vector&quot;));</span>
+
+<span class="nc" id="L148">			ObjectNode propSchema = JsonNodeFactory.instance.objectNode();</span>
+
+<span class="nc" id="L150">			String typeConfigName = normalizeTypeName(fieldTypeName);</span>
+<span class="nc" id="L151">			String typeRef = makeRef(typeConfigName);</span>
+
+<span class="nc bnc" id="L153" title="All 2 branches missed.">			if (isVector) {</span>
+<span class="nc" id="L154">				propSchema.put(&quot;type&quot;, &quot;array&quot;);</span>
+<span class="nc" id="L155">				ObjectNode items = JsonNodeFactory.instance.objectNode();</span>
+<span class="nc" id="L156">				items.put(&quot;$ref&quot;, typeRef);</span>
+<span class="nc" id="L157">				propSchema.set(&quot;items&quot;, items);</span>
+<span class="nc" id="L158">			} else {</span>
+<span class="nc" id="L159">				propSchema.put(&quot;$ref&quot;, typeRef);</span>
+			}
+
+			// Dynamic field config — read from meta node directly
+<span class="nc" id="L163">			JsonNode dynamicNode = fieldMeta.get(&quot;dynamic&quot;);</span>
+<span class="nc bnc" id="L164" title="All 4 branches missed.">			if (dynamicNode != null &amp;&amp; !dynamicNode.isNull()) {</span>
+<span class="nc" id="L165">				propSchema.set(X_HITORRO_DYNAMIC, dynamicNode.deepCopy());</span>
+			}
+
+			// Groups
+<span class="nc" id="L169">			JsonNode groupsNode = fieldMeta.get(&quot;groups&quot;);</span>
+<span class="nc bnc" id="L170" title="All 6 branches missed.">			if (groupsNode != null &amp;&amp; groupsNode.isArray() &amp;&amp; groupsNode.size() &gt; 0) {</span>
+<span class="nc" id="L171">				propSchema.set(X_HITORRO_GROUPS, groupsNode.deepCopy());</span>
+			}
+
+			// i18n
+<span class="nc bnc" id="L175" title="All 4 branches missed.">			if (fieldMeta.has(&quot;i18n&quot;) &amp;&amp; JsonValues.asBoolean(fieldMeta.get(&quot;i18n&quot;))) {</span>
+<span class="nc" id="L176">				propSchema.put(X_HITORRO_I18N, true);</span>
+			}
+
+<span class="nc" id="L179">			properties.set(fieldName, propSchema);</span>
+<span class="nc" id="L180">		}</span>
+
+<span class="nc bnc" id="L182" title="All 2 branches missed.">		if (properties.size() &gt; 0) {</span>
+<span class="nc" id="L183">			target.set(&quot;properties&quot;, properties);</span>
+		}
+<span class="nc" id="L185">	}</span>
+
+	private String makeRef(String configName) {
+<span class="nc bnc" id="L188" title="All 2 branches missed.">		if (refStyle == RefStyle.FILE) {</span>
+<span class="nc" id="L189">			return configName + &quot;.schema.json&quot;;</span>
+		}
+<span class="nc" id="L191">		return &quot;#/$defs/&quot; + configName;</span>
+	}
+
+	/**
+	 * Ensure type name has the &quot;core_&quot; prefix for config file naming.
+	 */
+	private String normalizeTypeName(String typeName) {
+<span class="nc bnc" id="L198" title="All 4 branches missed.">		if (typeName.startsWith(&quot;core_&quot;) || typeName.startsWith(&quot;demo_&quot;)) {</span>
+<span class="nc" id="L199">			return typeName;</span>
+		}
+<span class="nc" id="L201">		return &quot;core_&quot; + typeName;</span>
+	}
+
+	/**
+	 * Get the config file name for a type (e.g. &quot;core_string&quot; for type named &quot;string&quot;).
+	 */
+	private String getConfigName(Type type) {
+<span class="nc" id="L208">		JsonNode metaNode = type.getMetaNode();</span>
+		// If the meta node was loaded from a config named &quot;core_X&quot;, try to recover that
+<span class="nc" id="L210">		String name = type.getName();</span>
+<span class="nc bnc" id="L211" title="All 4 branches missed.">		if (!name.startsWith(&quot;core_&quot;) &amp;&amp; !name.startsWith(&quot;demo_&quot;)) {</span>
+<span class="nc" id="L212">			return &quot;core_&quot; + name;</span>
+		}
+<span class="nc" id="L214">		return name;</span>
+	}
+
+	private String mapPrimitiveToJsonSchemaType(TypeFieldDataType pt) {
+<span class="nc bnc" id="L218" title="All 6 branches missed.">		switch (pt) {</span>
+			case Long:
+			case Int:
+			case Short:
+			case Byte:
+<span class="nc" id="L223">				return &quot;integer&quot;;</span>
+			case Double:
+			case Float:
+<span class="nc" id="L226">				return &quot;number&quot;;</span>
+			case Boolean:
+<span class="nc" id="L228">				return &quot;boolean&quot;;</span>
+			case String:
+<span class="nc" id="L230">				return &quot;string&quot;;</span>
+			case Date:
+<span class="nc" id="L232">				return &quot;string&quot;;</span>
+			default:
+<span class="nc" id="L234">				return &quot;object&quot;;</span>
+		}
+	}
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

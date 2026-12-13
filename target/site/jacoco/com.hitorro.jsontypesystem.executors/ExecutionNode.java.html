@@ -1,0 +1,243 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ExecutionNode.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">hitorro-jsontypesystem</a> &gt; <a href="index.source.html" class="el_package">com.hitorro.jsontypesystem.executors</a> &gt; <span class="el_source">ExecutionNode.java</span></div><h1>ExecutionNode.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2006-2025 Chris Collins
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the &quot;Software&quot;), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all
+ * copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED &quot;AS IS&quot;, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
+ */
+package com.hitorro.jsontypesystem.executors;
+
+import com.hitorro.jsontypesystem.Field;
+import com.hitorro.util.core.Log;
+import com.hitorro.util.core.string.Fmt;
+import com.hitorro.util.json.keys.propaccess.IndexedPart;
+import com.hitorro.util.json.keys.propaccess.Part;
+import com.hitorro.util.json.keys.propaccess.Propaccess;
+import com.hitorro.util.json.keys.propaccess.PropaccessError;
+
+import java.util.ArrayList;
+import java.util.List;
+
+public class ExecutionNode&lt;E extends ExecutorAction&gt; {
+<span class="fc" id="L36">    static Part lang = new Part(&quot;lang&quot;);</span>
+<span class="fc" id="L37">    private List&lt;E&gt; actionsTmp = new ArrayList&lt;&gt;();</span>
+<span class="fc" id="L38">    private List&lt;ExecutionRow&lt;E&gt;&gt; execRowsTmp = new ArrayList&lt;&gt;();</span>
+    private ExecutorAction actions[];
+    private ExecutionRow&lt;E&gt; execRows[];
+    private Field f;
+<span class="fc" id="L42">    private boolean shell = true;</span>
+<span class="fc" id="L43">    private int finalizedCount = -1;</span>
+    private boolean fetchLang;
+
+
+<span class="fc" id="L47">    public ExecutionNode(Field f) {</span>
+<span class="fc" id="L48">        this.f = f;</span>
+<span class="fc bfc" id="L49" title="All 2 branches covered.">        if (f != null) {</span>
+<span class="fc" id="L50">            fetchLang = f.getType().fetchLang();</span>
+        }
+<span class="fc" id="L52">    }</span>
+
+    public void project(ProjectionContext pc) throws PropaccessError {
+<span class="fc" id="L55">        pc.path.setLength(0);</span>
+<span class="fc" id="L56">        project(pc, pc.path, false, null);</span>
+<span class="fc" id="L57">    }</span>
+
+    protected String getLang(ProjectionContext pc, Propaccess path) {
+<span class="fc" id="L60">        path.append(lang);</span>
+        try {
+<span class="fc" id="L62">            String l = pc.source.getString(path);</span>
+<span class="fc" id="L63">            path.pop();</span>
+<span class="fc" id="L64">            return l;</span>
+<span class="fc" id="L65">        } catch (PropaccessError propaccessError) {</span>
+<span class="fc" id="L66">            Log.util.debug(&quot;Could not read lang at %s: %s&quot;, path, propaccessError.getMessage());</span>
+<span class="fc" id="L67">            path.pop();</span>
+        }
+<span class="fc" id="L69">        return null;</span>
+    }
+
+    public void project(ProjectionContext pc, Propaccess pa, boolean isMulti, String lang) throws PropaccessError {
+<span class="fc bfc" id="L73" title="All 2 branches covered.">        if (fetchLang) {</span>
+<span class="fc" id="L74">            lang = getLang(pc, pa);</span>
+        }
+<span class="fc bfc" id="L76" title="All 2 branches covered.">        for (ExecutionRow row : execRows) {</span>
+<span class="fc" id="L77">            projectRow(pc, row, pa, isMulti, lang);</span>
+        }
+<span class="pc bpc" id="L79" title="1 of 2 branches missed.">        if (actions != null) {</span>
+<span class="fc bfc" id="L80" title="All 2 branches covered.">            for (ExecutorAction action : actions) {</span>
+<span class="fc" id="L81">                action.project(pc, pa, isMulti, lang);</span>
+            }
+        }
+<span class="fc" id="L84">    }</span>
+
+    public void projectRow(ProjectionContext pc, ExecutionRow row, Propaccess pa, boolean isMulti, String lang) throws PropaccessError {
+<span class="fc" id="L87">        Part part = row.getPart();</span>
+<span class="fc" id="L88">        pa.append(part);</span>
+<span class="fc bfc" id="L89" title="All 2 branches covered.">        if (row.isVector()) {</span>
+<span class="fc" id="L90">            isMulti = true;</span>
+<span class="fc" id="L91">            int size = pc.source.getSize(pa);</span>
+<span class="fc bfc" id="L92" title="All 2 branches covered.">            for (int i = 0; i &lt; size; i++) {</span>
+<span class="fc" id="L93">                part.setIndex(i);</span>
+<span class="fc" id="L94">                row.node.project(pc, pa, isMulti, lang);</span>
+            }
+<span class="fc" id="L96">        } else {</span>
+<span class="fc" id="L97">            row.node.project(pc, pa, isMulti, lang);</span>
+        }
+
+<span class="fc" id="L100">        pa.pop();</span>
+<span class="fc" id="L101">    }</span>
+
+    public Field getField() {
+<span class="nc" id="L104">        return f;</span>
+    }
+
+    public boolean getIsShell() {
+<span class="nc" id="L108">        return shell;</span>
+    }
+
+    public void setNotShell() {
+<span class="fc" id="L112">        shell = false;</span>
+<span class="fc" id="L113">    }</span>
+
+    public ExecutorAction[] getActions() {
+<span class="fc" id="L116">        return actions;</span>
+    }
+
+    public ExecutionRow[] getRows() {
+<span class="fc" id="L120">        return execRows;</span>
+    }
+
+    public void addAction(E action) {
+<span class="fc" id="L124">        actionsTmp.add(action);</span>
+<span class="fc" id="L125">    }</span>
+
+    public ExecutionRow addField(Field f) {
+<span class="fc" id="L128">        ExecutionRow e = new ExecutionRow(f);</span>
+<span class="fc" id="L129">        execRowsTmp.add(e);</span>
+<span class="fc" id="L130">        return e;</span>
+    }
+
+
+    public int finalizeNode() {
+<span class="fc bfc" id="L135" title="All 2 branches covered.">        if (finalizedCount != -1) {</span>
+<span class="fc" id="L136">            return finalizedCount;</span>
+        }
+<span class="fc" id="L138">        pruneRows();</span>
+
+<span class="fc" id="L140">        execRows = execRowsTmp.toArray(new ExecutionRow[execRowsTmp.size()]);</span>
+<span class="fc" id="L141">        execRowsTmp = null;</span>
+<span class="fc" id="L142">        actions = actionsTmp.toArray(new ExecutorAction[actionsTmp.size()]);</span>
+<span class="fc" id="L143">        actionsTmp = null;</span>
+<span class="fc" id="L144">        finalizedCount = actions.length + execRows.length;</span>
+<span class="fc" id="L145">        return finalizedCount;</span>
+    }
+
+    /**
+     * Dump the execution plan tree as a readable string for debugging.
+     * Shows the field hierarchy with actions at each level.
+     */
+    public String dump() {
+<span class="fc" id="L153">        StringBuilder sb = new StringBuilder();</span>
+<span class="fc" id="L154">        dump(sb, 0);</span>
+<span class="fc" id="L155">        return sb.toString();</span>
+    }
+
+    private void dump(StringBuilder sb, int depth) {
+<span class="fc" id="L159">        String indent = &quot;  &quot;.repeat(depth);</span>
+<span class="fc bfc" id="L160" title="All 2 branches covered.">        if (f != null) {</span>
+<span class="fc" id="L161">            sb.append(indent).append(f.getName());</span>
+<span class="pc bpc" id="L162" title="1 of 2 branches missed.">            if (f.isVector()) sb.append(&quot;[]&quot;);</span>
+<span class="fc" id="L163">            sb.append(&quot; (&quot;).append(f.getType().getName()).append(&quot;)&quot;);</span>
+        } else {
+<span class="fc" id="L165">            sb.append(indent).append(&quot;[root]&quot;);</span>
+        }
+<span class="pc bpc" id="L167" title="1 of 4 branches missed.">        if (actions != null &amp;&amp; actions.length &gt; 0) {</span>
+<span class="fc" id="L168">            sb.append(&quot; → &quot;).append(actions.length).append(&quot; action(s)&quot;);</span>
+<span class="fc bfc" id="L169" title="All 2 branches covered.">            for (ExecutorAction a : actions) {</span>
+<span class="fc" id="L170">                sb.append(&quot; [&quot;).append(a.getClass().getSimpleName()).append(&quot;]&quot;);</span>
+            }
+        }
+<span class="fc" id="L173">        sb.append(&quot;\n&quot;);</span>
+<span class="pc bpc" id="L174" title="1 of 2 branches missed.">        if (execRows != null) {</span>
+<span class="fc bfc" id="L175" title="All 2 branches covered.">            for (ExecutionRow row : execRows) {</span>
+<span class="pc bpc" id="L176" title="1 of 2 branches missed.">                if (row.node != null) {</span>
+<span class="fc" id="L177">                    row.node.dump(sb, depth + 1);</span>
+                }
+            }
+        }
+<span class="fc" id="L181">    }</span>
+
+    private void pruneRows() {
+<span class="fc" id="L184">        int i = execRowsTmp.size() - 1;</span>
+<span class="fc bfc" id="L185" title="All 2 branches covered.">        while (i &gt;= 0) {</span>
+<span class="fc" id="L186">            ExecutionRow&lt;E&gt; row = execRowsTmp.get(i);</span>
+<span class="fc" id="L187">            int computed = row.finalizeNode();</span>
+<span class="fc bfc" id="L188" title="All 2 branches covered.">            if (computed == 0) {</span>
+                // row not needed so prune it.
+<span class="fc" id="L190">                execRowsTmp.remove(i);</span>
+            }
+<span class="fc" id="L192">            i--;</span>
+<span class="fc" id="L193">        }</span>
+<span class="fc" id="L194">    }</span>
+}
+
+class ExecutionRow&lt;E extends ExecutorAction&gt; {
+    Field f;
+    ExecutionNode&lt;E&gt; node;
+    private Part part;
+    private boolean isVector;
+
+<span class="fc" id="L203">    public ExecutionRow(Field f) {</span>
+<span class="fc" id="L204">        this.f = f;</span>
+<span class="fc bfc" id="L205" title="All 2 branches covered.">        if (f.isVector()) {</span>
+<span class="fc" id="L206">            part = new IndexedPart(f.getName());</span>
+        } else {
+<span class="fc" id="L208">            part = new Part(f.getName());</span>
+        }
+<span class="fc" id="L210">        isVector = f.isVector();</span>
+<span class="fc" id="L211">    }</span>
+
+    public boolean isVector() {
+<span class="fc" id="L214">        return isVector;</span>
+    }
+
+    public Part getPart() {
+<span class="fc bfc" id="L218" title="All 2 branches covered.">        if (part.isIndexed()) {</span>
+<span class="fc" id="L219">            return part.clone();</span>
+        }
+<span class="fc" id="L221">        return part;</span>
+    }
+
+    public void setNode(ExecutionNode&lt;E&gt; node) {
+<span class="fc" id="L225">        this.node = node;</span>
+<span class="fc" id="L226">    }</span>
+
+    public String toString() {
+<span class="nc" id="L229">        return Fmt.S(&quot;ExecRow: %s&quot;, f);</span>
+    }
+
+    public ExecutionNode&lt;E&gt; getExecNode() {
+<span class="nc" id="L233">        return node;</span>
+    }
+
+    public int finalizeNode() {
+<span class="pc bpc" id="L237" title="1 of 2 branches missed.">        if (node == null) {</span>
+<span class="nc" id="L238">            return 0;</span>
+        }
+<span class="fc" id="L240">        return node.finalizeNode();</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

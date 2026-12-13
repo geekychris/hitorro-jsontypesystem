@@ -1,0 +1,245 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>FieldDependencyGraph.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">hitorro-jsontypesystem</a> &gt; <a href="index.source.html" class="el_package">com.hitorro.jsontypesystem</a> &gt; <span class="el_source">FieldDependencyGraph.java</span></div><h1>FieldDependencyGraph.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2006-2025 Chris Collins
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the &quot;Software&quot;), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all
+ * copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED &quot;AS IS&quot;, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
+ */
+package com.hitorro.jsontypesystem;
+
+import tools.jackson.databind.JsonNode;
+
+import java.util.*;
+import com.hitorro.util.json.JsonValues;
+
+/**
+ * Extracts and analyzes the dependency graph between dynamic fields in a type definition.
+ * Dynamic fields declare their input dependencies via the {@code &quot;fields&quot;} array
+ * (e.g., {@code [&quot;.text&quot;, &quot;.lang&quot;]}).
+ *
+ * &lt;p&gt;Provides:&lt;/p&gt;
+ * &lt;ul&gt;
+ *   &lt;li&gt;Direct dependency lookup&lt;/li&gt;
+ *   &lt;li&gt;Topological sort (correct enrichment order)&lt;/li&gt;
+ *   &lt;li&gt;Impact analysis (what downstream fields are affected by a change)&lt;/li&gt;
+ *   &lt;li&gt;Cycle detection&lt;/li&gt;
+ *   &lt;li&gt;Text and Mermaid visualization&lt;/li&gt;
+ * &lt;/ul&gt;
+ */
+public class FieldDependencyGraph {
+
+	// field name → set of field names it depends on
+<span class="fc" id="L46">	private final Map&lt;String, Set&lt;String&gt;&gt; dependencies = new LinkedHashMap&lt;&gt;();</span>
+	// field name → set of field names that depend on it (reverse edges)
+<span class="fc" id="L48">	private final Map&lt;String, Set&lt;String&gt;&gt; dependents = new LinkedHashMap&lt;&gt;();</span>
+	private final String typeName;
+
+<span class="fc" id="L51">	private FieldDependencyGraph(String typeName) {</span>
+<span class="fc" id="L52">		this.typeName = typeName;</span>
+<span class="fc" id="L53">	}</span>
+
+	/**
+	 * Build a dependency graph from a raw type definition JsonNode.
+	 */
+	public static FieldDependencyGraph fromDefinition(JsonNode typeDef) {
+<span class="pc bpc" id="L59" title="1 of 2 branches missed.">		String name = typeDef.has(&quot;name&quot;) ? JsonValues.asText(typeDef.get(&quot;name&quot;)) : &quot;unknown&quot;;</span>
+<span class="fc" id="L60">		var graph = new FieldDependencyGraph(name);</span>
+
+<span class="pc bpc" id="L62" title="2 of 4 branches missed.">		if (!typeDef.has(&quot;fields&quot;) || !typeDef.get(&quot;fields&quot;).isArray()) {</span>
+<span class="nc" id="L63">			return graph;</span>
+		}
+
+		// First pass: register all field names
+<span class="fc bfc" id="L67" title="All 2 branches covered.">		for (JsonNode fieldDef : typeDef.get(&quot;fields&quot;)) {</span>
+<span class="pc bpc" id="L68" title="1 of 2 branches missed.">			String fieldName = fieldDef.has(&quot;name&quot;) ? JsonValues.asText(fieldDef.get(&quot;name&quot;)) : null;</span>
+<span class="pc bpc" id="L69" title="1 of 2 branches missed.">			if (fieldName != null) {</span>
+<span class="fc" id="L70">				graph.dependencies.putIfAbsent(fieldName, new LinkedHashSet&lt;&gt;());</span>
+<span class="fc" id="L71">				graph.dependents.putIfAbsent(fieldName, new LinkedHashSet&lt;&gt;());</span>
+			}
+<span class="fc" id="L73">		}</span>
+
+		// Second pass: extract dependency edges from dynamic field configs
+<span class="fc bfc" id="L76" title="All 2 branches covered.">		for (JsonNode fieldDef : typeDef.get(&quot;fields&quot;)) {</span>
+<span class="pc bpc" id="L77" title="1 of 2 branches missed.">			String fieldName = fieldDef.has(&quot;name&quot;) ? JsonValues.asText(fieldDef.get(&quot;name&quot;)) : null;</span>
+<span class="pc bpc" id="L78" title="1 of 2 branches missed.">			if (fieldName == null) continue;</span>
+
+<span class="pc bpc" id="L80" title="1 of 4 branches missed.">			if (fieldDef.has(&quot;dynamic&quot;) &amp;&amp; !fieldDef.get(&quot;dynamic&quot;).isNull()) {</span>
+<span class="fc" id="L81">				JsonNode dynamic = fieldDef.get(&quot;dynamic&quot;);</span>
+<span class="pc bpc" id="L82" title="2 of 4 branches missed.">				if (dynamic.has(&quot;fields&quot;) &amp;&amp; dynamic.get(&quot;fields&quot;).isArray()) {</span>
+<span class="fc bfc" id="L83" title="All 2 branches covered.">					for (JsonNode dep : dynamic.get(&quot;fields&quot;)) {</span>
+<span class="fc" id="L84">						String depPath = JsonValues.asText(dep);</span>
+						// Normalize: &quot;.text&quot; -&gt; &quot;text&quot;, &quot;.lang&quot; -&gt; &quot;lang&quot;
+<span class="pc bpc" id="L86" title="1 of 2 branches missed.">						if (depPath.startsWith(&quot;.&quot;)) {</span>
+<span class="fc" id="L87">							depPath = depPath.substring(1);</span>
+						}
+<span class="fc" id="L89">						graph.dependencies.get(fieldName).add(depPath);</span>
+<span class="pc" id="L90">						graph.dependents.computeIfAbsent(depPath, k -&gt; new LinkedHashSet&lt;&gt;()).add(fieldName);</span>
+<span class="fc" id="L91">					}</span>
+				}
+			}
+<span class="fc" id="L94">		}</span>
+
+<span class="fc" id="L96">		return graph;</span>
+	}
+
+	/**
+	 * Build from a Type object.
+	 */
+	public static FieldDependencyGraph fromType(Type type) {
+<span class="nc" id="L103">		return fromDefinition(type.getMetaNode());</span>
+	}
+
+	/**
+	 * Get the direct dependencies of a field (what it reads from).
+	 */
+	public Set&lt;String&gt; getDependencies(String fieldName) {
+<span class="fc" id="L110">		return dependencies.getOrDefault(fieldName, Set.of());</span>
+	}
+
+	/**
+	 * Get the direct dependents of a field (what reads from it).
+	 */
+	public Set&lt;String&gt; getDependents(String fieldName) {
+<span class="fc" id="L117">		return dependents.getOrDefault(fieldName, Set.of());</span>
+	}
+
+	/**
+	 * Get all transitively impacted fields if the given field changes.
+	 * Follows the dependents graph recursively.
+	 */
+	public Set&lt;String&gt; getImpacted(String fieldName) {
+<span class="fc" id="L125">		var impacted = new LinkedHashSet&lt;String&gt;();</span>
+<span class="fc" id="L126">		var queue = new ArrayDeque&lt;String&gt;();</span>
+<span class="fc" id="L127">		queue.add(fieldName);</span>
+
+<span class="fc bfc" id="L129" title="All 2 branches covered.">		while (!queue.isEmpty()) {</span>
+<span class="fc" id="L130">			String current = queue.poll();</span>
+<span class="fc bfc" id="L131" title="All 2 branches covered.">			for (String dep : getDependents(current)) {</span>
+<span class="fc bfc" id="L132" title="All 2 branches covered.">				if (impacted.add(dep)) {</span>
+<span class="fc" id="L133">					queue.add(dep);</span>
+				}
+<span class="fc" id="L135">			}</span>
+<span class="fc" id="L136">		}</span>
+<span class="fc" id="L137">		return impacted;</span>
+	}
+
+	/**
+	 * Topological sort — returns field names in dependency order.
+	 * Fields with no dependencies come first. Throws if there's a cycle.
+	 */
+	public List&lt;String&gt; topologicalSort() {
+<span class="fc" id="L145">		var inDegree = new HashMap&lt;String, Integer&gt;();</span>
+<span class="fc bfc" id="L146" title="All 2 branches covered.">		for (String field : dependencies.keySet()) {</span>
+<span class="fc" id="L147">			inDegree.put(field, 0);</span>
+<span class="fc" id="L148">		}</span>
+<span class="fc bfc" id="L149" title="All 2 branches covered.">		for (Map.Entry&lt;String, Set&lt;String&gt;&gt; entry : dependencies.entrySet()) {</span>
+<span class="fc bfc" id="L150" title="All 2 branches covered.">			for (String dep : entry.getValue()) {</span>
+				// dep might be external (e.g., &quot;lang&quot; not in this type's fields)
+<span class="fc" id="L152">				inDegree.putIfAbsent(dep, 0);</span>
+<span class="fc" id="L153">			}</span>
+<span class="fc" id="L154">		}</span>
+<span class="fc bfc" id="L155" title="All 2 branches covered.">		for (Map.Entry&lt;String, Set&lt;String&gt;&gt; entry : dependencies.entrySet()) {</span>
+<span class="fc" id="L156">			inDegree.merge(entry.getKey(), 0, Integer::sum);</span>
+<span class="fc bfc" id="L157" title="All 2 branches covered.">			for (String dep : entry.getValue()) {</span>
+				// Increment in-degree of the dependent field
+<span class="fc" id="L159">			}</span>
+<span class="fc" id="L160">		}</span>
+		// Recompute properly
+<span class="fc" id="L162">		inDegree.replaceAll((k, v) -&gt; 0);</span>
+<span class="fc bfc" id="L163" title="All 2 branches covered.">		for (Map.Entry&lt;String, Set&lt;String&gt;&gt; entry : dependents.entrySet()) {</span>
+<span class="fc bfc" id="L164" title="All 2 branches covered.">			for (String dependent : entry.getValue()) {</span>
+<span class="fc" id="L165">				inDegree.merge(dependent, 1, Integer::sum);</span>
+<span class="fc" id="L166">			}</span>
+<span class="fc" id="L167">		}</span>
+
+<span class="fc" id="L169">		var queue = new ArrayDeque&lt;String&gt;();</span>
+<span class="fc bfc" id="L170" title="All 2 branches covered.">		for (Map.Entry&lt;String, Integer&gt; entry : inDegree.entrySet()) {</span>
+<span class="fc bfc" id="L171" title="All 2 branches covered.">			if (entry.getValue() == 0) {</span>
+<span class="fc" id="L172">				queue.add(entry.getKey());</span>
+			}
+<span class="fc" id="L174">		}</span>
+
+<span class="fc" id="L176">		var sorted = new ArrayList&lt;String&gt;();</span>
+<span class="fc bfc" id="L177" title="All 2 branches covered.">		while (!queue.isEmpty()) {</span>
+<span class="fc" id="L178">			String current = queue.poll();</span>
+<span class="fc" id="L179">			sorted.add(current);</span>
+<span class="fc bfc" id="L180" title="All 2 branches covered.">			for (String dependent : getDependents(current)) {</span>
+<span class="fc" id="L181">				int newDegree = inDegree.merge(dependent, -1, Integer::sum);</span>
+<span class="fc bfc" id="L182" title="All 2 branches covered.">				if (newDegree == 0) {</span>
+<span class="fc" id="L183">					queue.add(dependent);</span>
+				}
+<span class="fc" id="L185">			}</span>
+<span class="fc" id="L186">		}</span>
+
+<span class="fc" id="L188">		return sorted;</span>
+	}
+
+	/**
+	 * Check if the dependency graph has a cycle.
+	 */
+	public boolean hasCycle() {
+<span class="pc bpc" id="L195" title="1 of 2 branches missed.">		return topologicalSort().size() &lt; dependencies.size();</span>
+	}
+
+	/**
+	 * Get all field names in the graph.
+	 */
+	public Set&lt;String&gt; getFields() {
+<span class="nc" id="L202">		return Collections.unmodifiableSet(dependencies.keySet());</span>
+	}
+
+	/**
+	 * Readable text dump of the dependency graph.
+	 */
+	public String dump() {
+<span class="fc" id="L209">		var sb = new StringBuilder();</span>
+<span class="fc" id="L210">		sb.append(&quot;Dependency graph for type: &quot;).append(typeName).append(&quot;\n&quot;);</span>
+<span class="fc bfc" id="L211" title="All 2 branches covered.">		for (Map.Entry&lt;String, Set&lt;String&gt;&gt; entry : dependencies.entrySet()) {</span>
+<span class="fc" id="L212">			String field = entry.getKey();</span>
+<span class="fc" id="L213">			Set&lt;String&gt; deps = entry.getValue();</span>
+<span class="fc bfc" id="L214" title="All 2 branches covered.">			if (deps.isEmpty()) {</span>
+<span class="fc" id="L215">				sb.append(&quot;  &quot;).append(field).append(&quot; (source)\n&quot;);</span>
+			} else {
+<span class="fc" id="L217">				sb.append(&quot;  &quot;).append(String.join(&quot;, &quot;, deps))</span>
+<span class="fc" id="L218">						.append(&quot; → &quot;).append(field).append(&quot;\n&quot;);</span>
+			}
+<span class="fc" id="L220">		}</span>
+<span class="fc" id="L221">		return sb.toString();</span>
+	}
+
+	/**
+	 * Generate a Mermaid diagram of the dependency graph.
+	 */
+	public String toMermaid() {
+<span class="fc" id="L228">		var sb = new StringBuilder();</span>
+<span class="fc" id="L229">		sb.append(&quot;graph TD\n&quot;);</span>
+<span class="fc bfc" id="L230" title="All 2 branches covered.">		for (Map.Entry&lt;String, Set&lt;String&gt;&gt; entry : dependencies.entrySet()) {</span>
+<span class="fc" id="L231">			String field = entry.getKey();</span>
+<span class="fc bfc" id="L232" title="All 2 branches covered.">			for (String dep : entry.getValue()) {</span>
+<span class="fc" id="L233">				sb.append(&quot;    &quot;).append(dep).append(&quot; --&gt; &quot;).append(field).append(&quot;\n&quot;);</span>
+<span class="fc" id="L234">			}</span>
+<span class="fc" id="L235">		}</span>
+		// Add nodes without edges
+<span class="fc bfc" id="L237" title="All 2 branches covered.">		for (String field : dependencies.keySet()) {</span>
+<span class="pc bpc" id="L238" title="1 of 4 branches missed.">			if (dependencies.get(field).isEmpty() &amp;&amp; getDependents(field).isEmpty()) {</span>
+<span class="nc" id="L239">				sb.append(&quot;    &quot;).append(field).append(&quot;\n&quot;);</span>
+			}
+<span class="fc" id="L241">		}</span>
+<span class="fc" id="L242">		return sb.toString();</span>
+	}
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

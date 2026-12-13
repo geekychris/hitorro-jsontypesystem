@@ -1,0 +1,792 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>TransformDSL.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">hitorro-jsontypesystem</a> &gt; <a href="index.source.html" class="el_package">com.hitorro.jsontypesystem.datamapper</a> &gt; <span class="el_source">TransformDSL.java</span></div><h1>TransformDSL.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2006-2025 Chris Collins
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the &quot;Software&quot;), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all
+ * copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED &quot;AS IS&quot;, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
+ */
+package com.hitorro.jsontypesystem.datamapper;
+
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.JsonNodeFactory;
+import tools.jackson.databind.node.ObjectNode;
+import com.hitorro.jsontypesystem.JVS;
+import com.hitorro.util.json.keys.propaccess.Propaccess;
+import com.hitorro.util.json.keys.propaccess.PropaccessError;
+import groovy.lang.Closure;
+import groovy.lang.Script;
+
+import java.io.File;
+import java.util.Iterator;
+import java.util.Map;
+import java.util.stream.Collectors;
+import com.hitorro.util.json.JsonValues;
+
+/**
+ * Base class for Groovy DSL transform scripts. Scripts extend this class
+ * (configured via CompilerConfiguration) and get all DSL methods available.
+ *
+ * &lt;h3&gt;DSL operations&lt;/h3&gt;
+ * &lt;pre&gt;
+ * copy &quot;source.title&quot; to &quot;target.title&quot;
+ * copyAll()
+ * delete &quot;target.body.mls[0].clean&quot;
+ * set &quot;target.status&quot;, &quot;published&quot;
+ * mls &quot;target.title&quot;, text: gen.fullName(), lang: &quot;en&quot;
+ *
+ * when(source(&quot;type&quot;) == &quot;article&quot;) {
+ *     copy &quot;source.author&quot; to &quot;target.writer&quot;
+ * }
+ *
+ * loop(&quot;source.tags[]&quot;) { tag -&gt;
+ *     append &quot;target.categories&quot;, tag
+ * }
+ * &lt;/pre&gt;
+ */
+<span class="fc" id="L61">public abstract class TransformDSL extends Script {</span>
+
+	private MappingContext ctx;
+
+	public void setContext(MappingContext ctx) {
+<span class="fc" id="L66">		this.ctx = ctx;</span>
+<span class="fc" id="L67">	}</span>
+
+	// --- Accessors ---
+
+	public DataGenerators getGen() {
+<span class="fc" id="L72">		return ctx.gen;</span>
+	}
+
+	public GeneratorRegistry getRegistry() {
+<span class="nc" id="L76">		return ctx.gen.getRegistry();</span>
+	}
+
+	public JVS getSource() {
+<span class="nc" id="L80">		return ctx.source;</span>
+	}
+
+	public JVS getTarget() {
+<span class="nc" id="L84">		return ctx.target;</span>
+	}
+
+	// --- Script library imports ---
+
+	/**
+	 * Load a library script from the transforms/lib/ directory.
+	 * The library script should return a Map of name→closure.
+	 * Usage: def lib = load(&quot;common&quot;)  // loads transforms/lib/common.groovy
+	 *        set &quot;target.slug&quot;, lib.slugify(&quot;Hello World&quot;)
+	 */
+	public Object load(String libName) {
+		try {
+<span class="nc" id="L97">			File transformsDir = ctx.gen.getRegistry().getGeneratorsDir();</span>
+<span class="nc bnc" id="L98" title="All 2 branches missed.">			if (transformsDir == null) {</span>
+<span class="nc" id="L99">				throw new RuntimeException(&quot;Generators directory not set — cannot resolve lib path&quot;);</span>
+			}
+			// generators dir is config/generators, transforms/lib is at config/transforms/lib
+<span class="nc" id="L102">			File libDir = new File(transformsDir.getParentFile(), &quot;transforms/lib&quot;);</span>
+<span class="nc" id="L103">			File libFile = new File(libDir, libName + &quot;.groovy&quot;);</span>
+<span class="nc bnc" id="L104" title="All 2 branches missed.">			if (!libFile.exists()) {</span>
+<span class="nc" id="L105">				throw new RuntimeException(&quot;Library not found: &quot; + libFile.getAbsolutePath());</span>
+			}
+<span class="nc" id="L107">			groovy.lang.GroovyShell shell = new groovy.lang.GroovyShell();</span>
+<span class="nc" id="L108">			return shell.evaluate(libFile);</span>
+<span class="nc" id="L109">		} catch (Exception e) {</span>
+<span class="nc" id="L110">			throw new RuntimeException(&quot;Failed to load library '&quot; + libName + &quot;': &quot; + e.getMessage(), e);</span>
+		}
+	}
+
+	// --- JVS type system operations ---
+
+	/**
+	 * Enrich the target document using JVS type system enrichment.
+	 * Triggers dynamic field computation for all fields with enrich groups.
+	 */
+	public void enrich(String... tags) {
+<span class="nc bnc" id="L121" title="All 2 branches missed.">		if (ctx.enrichOps == null) {</span>
+<span class="nc" id="L122">			throw new RuntimeException(&quot;Enrich operations not available — requires runtime wiring&quot;);</span>
+		}
+		try {
+<span class="nc" id="L125">			JVS enriched = ctx.enrichOps.enrich(ctx.target, tags);</span>
+<span class="nc bnc" id="L126" title="All 2 branches missed.">			if (enriched != null) {</span>
+<span class="nc" id="L127">				copyJsonInto(ctx.target, enriched);</span>
+			}
+<span class="nc" id="L129">		} catch (Exception e) {</span>
+<span class="nc" id="L130">			throw new RuntimeException(&quot;Enrichment failed: &quot; + e.getMessage(), e);</span>
+<span class="nc" id="L131">		}</span>
+<span class="nc" id="L132">	}</span>
+
+	/**
+	 * Get a dynamic field value from the source or target.
+	 * Dynamic fields are computed on access via the PAContextTyped.
+	 */
+	public Object dynamic(String path) {
+		try {
+<span class="nc" id="L140">			return ctx.target.get(path);</span>
+<span class="nc" id="L141">		} catch (PropaccessError e) {</span>
+<span class="nc" id="L142">			return null;</span>
+		}
+	}
+
+	// --- AI / LLM operations ---
+
+	/**
+	 * Translate text using the configured AI service.
+	 * translate &quot;source.title.mls[0].text&quot;, from: &quot;en&quot;, to: &quot;de&quot;, into: &quot;target.title_de&quot;
+	 */
+	public void translate(Map&lt;String, Object&gt; params, String sourcePath) {
+<span class="nc" id="L153">		translateImpl(sourcePath, params);</span>
+<span class="nc" id="L154">	}</span>
+
+	public void translate(String sourcePath, Map&lt;String, Object&gt; params) {
+<span class="nc" id="L157">		translateImpl(sourcePath, params);</span>
+<span class="nc" id="L158">	}</span>
+
+	private void translateImpl(String sourcePath, Map&lt;String, Object&gt; params) {
+<span class="nc" id="L161">		AIOperations ai = ctx.ai;</span>
+<span class="nc bnc" id="L162" title="All 4 branches missed.">		if (ai == null || !ai.isAvailable()) {</span>
+<span class="nc" id="L163">			throw new RuntimeException(&quot;AI service not available for translate operation&quot;);</span>
+		}
+<span class="nc" id="L165">		String text = null;</span>
+<span class="nc" id="L166">		try { text = ctx.getString(sourcePath); } catch (PropaccessError e) { /* ignore */ }</span>
+<span class="nc bnc" id="L167" title="All 4 branches missed.">		if (text == null || text.isEmpty()) return;</span>
+
+<span class="nc bnc" id="L169" title="All 2 branches missed.">		String fromLang = params.containsKey(&quot;from&quot;) ? params.get(&quot;from&quot;).toString() : &quot;en&quot;;</span>
+<span class="nc bnc" id="L170" title="All 2 branches missed.">		String toLang = params.containsKey(&quot;to&quot;) ? params.get(&quot;to&quot;).toString() : &quot;de&quot;;</span>
+<span class="nc bnc" id="L171" title="All 2 branches missed.">		String intoPath = params.containsKey(&quot;into&quot;) ? params.get(&quot;into&quot;).toString() : null;</span>
+
+<span class="nc" id="L173">		String translated = ai.translate(text, fromLang, toLang);</span>
+<span class="nc bnc" id="L174" title="All 4 branches missed.">		if (translated == null || translated.isEmpty()) return;</span>
+		// Trim LLM artifacts (leading newlines, etc.)
+<span class="nc" id="L176">		translated = translated.strip();</span>
+
+<span class="nc bnc" id="L178" title="All 2 branches missed.">		if (intoPath != null) {</span>
+			// If &quot;into&quot; points to an MLS array (ends with .mls), append as MLS element
+<span class="nc bnc" id="L180" title="All 2 branches missed.">			if (intoPath.endsWith(&quot;.mls&quot;)) {</span>
+<span class="nc" id="L181">				String basePath = intoPath.substring(0, intoPath.length() - 4); // strip &quot;.mls&quot;</span>
+<span class="nc bnc" id="L182" title="All 2 branches missed.">				if (basePath.startsWith(&quot;target.&quot;)) basePath = basePath.substring(7);</span>
+<span class="nc" id="L183">				mlsAppendImpl(basePath, Map.of(&quot;text&quot;, translated, &quot;lang&quot;, toLang));</span>
+<span class="nc" id="L184">			} else {</span>
+<span class="nc" id="L185">				set(intoPath, translated);</span>
+			}
+		} else {
+			// Default: append as MLS element to the source field's MLS array
+<span class="nc bnc" id="L189" title="All 2 branches missed.">			String basePath = sourcePath.contains(&quot;.mls[&quot;) ?</span>
+<span class="nc" id="L190">					sourcePath.substring(0, sourcePath.indexOf(&quot;.mls[&quot;)) : sourcePath;</span>
+<span class="nc bnc" id="L191" title="All 2 branches missed.">			if (basePath.startsWith(&quot;source.&quot;)) basePath = basePath.substring(7);</span>
+<span class="nc" id="L192">			mlsAppendImpl(basePath, Map.of(&quot;text&quot;, translated, &quot;lang&quot;, toLang));</span>
+		}
+<span class="nc" id="L194">	}</span>
+
+	/**
+	 * Translate and set an MLS field to multiple languages.
+	 * translateMls &quot;target.title&quot;, from: &quot;en&quot;, to: [&quot;de&quot;, &quot;fr&quot;, &quot;ja&quot;]
+	 */
+	public void translateMls(Map&lt;String, Object&gt; params, String fieldPath) {
+<span class="nc" id="L201">		translateMlsImpl(fieldPath, params);</span>
+<span class="nc" id="L202">	}</span>
+
+	public void translateMls(String fieldPath, Map&lt;String, Object&gt; params) {
+<span class="nc" id="L205">		translateMlsImpl(fieldPath, params);</span>
+<span class="nc" id="L206">	}</span>
+
+	private void translateMlsImpl(String fieldPath, Map&lt;String, Object&gt; params) {
+<span class="nc" id="L209">		AIOperations ai = ctx.ai;</span>
+<span class="nc bnc" id="L210" title="All 4 branches missed.">		if (ai == null || !ai.isAvailable()) {</span>
+<span class="nc" id="L211">			throw new RuntimeException(&quot;AI service not available for translateMls operation&quot;);</span>
+		}
+<span class="nc bnc" id="L213" title="All 2 branches missed.">		String fromLang = params.containsKey(&quot;from&quot;) ? params.get(&quot;from&quot;).toString() : &quot;en&quot;;</span>
+<span class="nc bnc" id="L214" title="All 2 branches missed.">		String actualPath = fieldPath.startsWith(&quot;target.&quot;) ? fieldPath.substring(7) : fieldPath;</span>
+
+		// Read source text
+<span class="nc" id="L217">		String sourceText = null;</span>
+<span class="nc" id="L218">		try { sourceText = ctx.target.getString(actualPath + &quot;.mls[&quot; + fromLang + &quot;].text&quot;); }</span>
+<span class="nc" id="L219">		catch (PropaccessError e) { /* ignore */ }</span>
+<span class="nc bnc" id="L220" title="All 4 branches missed.">		if (sourceText == null || sourceText.isEmpty()) return;</span>
+
+		// Get target languages
+<span class="nc" id="L223">		Object toParam = params.get(&quot;to&quot;);</span>
+		java.util.List&lt;String&gt; targetLangs;
+<span class="nc bnc" id="L225" title="All 2 branches missed.">		if (toParam instanceof java.util.List) {</span>
+<span class="nc" id="L226">			targetLangs = ((java.util.List&lt;?&gt;) toParam).stream().map(Object::toString)</span>
+<span class="nc" id="L227">					.collect(Collectors.toList());</span>
+		} else {
+<span class="nc" id="L229">			targetLangs = java.util.List.of(toParam.toString());</span>
+		}
+
+<span class="nc bnc" id="L232" title="All 2 branches missed.">		for (String lang : targetLangs) {</span>
+<span class="nc bnc" id="L233" title="All 2 branches missed.">			if (lang.equals(fromLang)) continue;</span>
+<span class="nc" id="L234">			String translated = ai.translate(sourceText, fromLang, lang);</span>
+			try {
+<span class="nc" id="L236">				ctx.target.set(actualPath + &quot;.mls[&quot; + lang + &quot;].text&quot;, translated);</span>
+<span class="nc" id="L237">			} catch (PropaccessError e) {</span>
+				// Fallback: append
+<span class="nc" id="L239">				mlsAppendImpl(actualPath, Map.of(&quot;text&quot;, translated, &quot;lang&quot;, lang));</span>
+<span class="nc" id="L240">			}</span>
+<span class="nc" id="L241">		}</span>
+<span class="nc" id="L242">	}</span>
+
+	/**
+	 * Summarize text using the configured AI service.
+	 * summarize &quot;source.body.mls[0].text&quot;, maxWords: 50, into: &quot;target.summary&quot;
+	 */
+	public void summarize(Map&lt;String, Object&gt; params, String sourcePath) {
+<span class="nc" id="L249">		summarizeImpl(sourcePath, params);</span>
+<span class="nc" id="L250">	}</span>
+
+	public void summarize(String sourcePath, Map&lt;String, Object&gt; params) {
+<span class="nc" id="L253">		summarizeImpl(sourcePath, params);</span>
+<span class="nc" id="L254">	}</span>
+
+	private void summarizeImpl(String sourcePath, Map&lt;String, Object&gt; params) {
+<span class="nc" id="L257">		AIOperations ai = ctx.ai;</span>
+<span class="nc bnc" id="L258" title="All 4 branches missed.">		if (ai == null || !ai.isAvailable()) {</span>
+<span class="nc" id="L259">			throw new RuntimeException(&quot;AI service not available for summarize operation&quot;);</span>
+		}
+<span class="nc" id="L261">		String text = null;</span>
+<span class="nc" id="L262">		try { text = ctx.getString(sourcePath); } catch (PropaccessError e) { /* ignore */ }</span>
+<span class="nc bnc" id="L263" title="All 4 branches missed.">		if (text == null || text.isEmpty()) return;</span>
+
+<span class="nc bnc" id="L265" title="All 2 branches missed.">		int maxWords = params.containsKey(&quot;maxWords&quot;) ? toInt(params.get(&quot;maxWords&quot;)) : 50;</span>
+<span class="nc bnc" id="L266" title="All 2 branches missed.">		String intoPath = params.containsKey(&quot;into&quot;) ? params.get(&quot;into&quot;).toString() : null;</span>
+
+<span class="nc" id="L268">		String summary = ai.summarize(text, maxWords);</span>
+<span class="nc bnc" id="L269" title="All 2 branches missed.">		if (summary != null) summary = summary.strip();</span>
+<span class="nc bnc" id="L270" title="All 4 branches missed.">		if (intoPath != null &amp;&amp; summary != null) {</span>
+<span class="nc" id="L271">			set(intoPath, summary);</span>
+		}
+<span class="nc" id="L273">	}</span>
+
+	/**
+	 * Ask a question about text using the configured AI service.
+	 * ask &quot;source.body.mls[0].text&quot;, question: &quot;What is the main topic?&quot;, into: &quot;target.topic&quot;
+	 */
+	public void ask(Map&lt;String, Object&gt; params, String sourcePath) {
+<span class="nc" id="L280">		askImpl(sourcePath, params);</span>
+<span class="nc" id="L281">	}</span>
+
+	public void ask(String sourcePath, Map&lt;String, Object&gt; params) {
+<span class="nc" id="L284">		askImpl(sourcePath, params);</span>
+<span class="nc" id="L285">	}</span>
+
+	private void askImpl(String sourcePath, Map&lt;String, Object&gt; params) {
+<span class="nc" id="L288">		AIOperations ai = ctx.ai;</span>
+<span class="nc bnc" id="L289" title="All 4 branches missed.">		if (ai == null || !ai.isAvailable()) {</span>
+<span class="nc" id="L290">			throw new RuntimeException(&quot;AI service not available for ask operation&quot;);</span>
+		}
+<span class="nc" id="L292">		String text = null;</span>
+<span class="nc" id="L293">		try { text = ctx.getString(sourcePath); } catch (PropaccessError e) { /* ignore */ }</span>
+<span class="nc bnc" id="L294" title="All 4 branches missed.">		if (text == null || text.isEmpty()) return;</span>
+
+<span class="nc" id="L296">		String question = params.get(&quot;question&quot;).toString();</span>
+<span class="nc bnc" id="L297" title="All 2 branches missed.">		String intoPath = params.containsKey(&quot;into&quot;) ? params.get(&quot;into&quot;).toString() : null;</span>
+
+<span class="nc" id="L299">		String answer = ai.ask(text, question);</span>
+<span class="nc bnc" id="L300" title="All 2 branches missed.">		if (answer != null) answer = answer.strip();</span>
+<span class="nc bnc" id="L301" title="All 4 branches missed.">		if (intoPath != null &amp;&amp; answer != null) {</span>
+<span class="nc" id="L302">			set(intoPath, answer);</span>
+		}
+<span class="nc" id="L304">	}</span>
+
+	/**
+	 * Check if AI operations are available.
+	 */
+	public boolean aiAvailable() {
+<span class="nc bnc" id="L310" title="All 4 branches missed.">		return ctx.ai != null &amp;&amp; ctx.ai.isAvailable();</span>
+	}
+
+	private void copyJsonInto(JVS target, JVS source) {
+<span class="nc" id="L314">		tools.jackson.databind.node.ObjectNode targetNode = (tools.jackson.databind.node.ObjectNode) target.getJsonNode();</span>
+<span class="nc" id="L315">		tools.jackson.databind.node.ObjectNode sourceNode = (tools.jackson.databind.node.ObjectNode) source.getJsonNode();</span>
+<span class="nc" id="L316">		java.util.Iterator&lt;java.util.Map.Entry&lt;String, tools.jackson.databind.JsonNode&gt;&gt; fields = sourceNode.properties().iterator();</span>
+<span class="nc bnc" id="L317" title="All 2 branches missed.">		while (fields.hasNext()) {</span>
+<span class="nc" id="L318">			java.util.Map.Entry&lt;String, tools.jackson.databind.JsonNode&gt; entry = fields.next();</span>
+<span class="nc" id="L319">			targetNode.set(entry.getKey(), entry.getValue());</span>
+<span class="nc" id="L320">		}</span>
+<span class="nc" id="L321">	}</span>
+
+	// --- Generator definition DSL ---
+
+	/**
+	 * Define a generator from a CSV file: generator &quot;colors&quot;, file: &quot;colors.csv&quot;
+	 * Define a random int: generator &quot;age&quot;, type: &quot;int&quot;, min: 18, max: 65
+	 * Define a sequence: generator &quot;seq&quot;, type: &quot;sequence&quot;, start: 1000
+	 * Define a pattern: generator &quot;sku&quot;, type: &quot;pattern&quot;, pattern: &quot;SKU-####-??&quot;
+	 * Define a pick: generator &quot;status&quot;, type: &quot;pick&quot;, values: [&quot;active&quot;,&quot;inactive&quot;]
+	 * Define from items: generator &quot;tier&quot;, type: &quot;items&quot;, values: [&quot;gold&quot;,&quot;silver&quot;,&quot;bronze&quot;]
+	 * Define a random date: generator &quot;dob&quot;, type: &quot;date&quot;, from: &quot;1960-01-01&quot;, to: &quot;2005-12-31&quot;
+	 * Define a uuid: generator &quot;txn_id&quot;, type: &quot;uuid&quot;
+	 * Define a constant: generator &quot;version&quot;, type: &quot;constant&quot;, value: &quot;2.0&quot;
+	 * Define a composite: generator &quot;greeting&quot;, type: &quot;template&quot;, template: &quot;Dear {first_names} {last_names}&quot;
+	 */
+	public void generator(Map&lt;String, Object&gt; params, String name) {
+<span class="fc" id="L338">		generatorImpl(name, params);</span>
+<span class="fc" id="L339">	}</span>
+
+	public void generator(String name, Map&lt;String, Object&gt; params) {
+<span class="nc" id="L342">		generatorImpl(name, params);</span>
+<span class="nc" id="L343">	}</span>
+
+	private void generatorImpl(String name, Map&lt;String, Object&gt; params) {
+<span class="fc" id="L346">		GeneratorRegistry reg = ctx.gen.getRegistry();</span>
+		// Use force flag to allow explicit overrides: generator &quot;name&quot;, type: &quot;...&quot;, force: true
+<span class="pc bpc" id="L348" title="1 of 4 branches missed.">		boolean force = params.containsKey(&quot;force&quot;) &amp;&amp; Boolean.TRUE.equals(params.get(&quot;force&quot;));</span>
+		// Skip if already registered (generators persist across calls) unless forced
+<span class="fc bfc" id="L350" title="All 4 branches covered.">		if (!force &amp;&amp; reg.has(name)) return;</span>
+
+<span class="pc bpc" id="L352" title="1 of 2 branches missed.">		String type = params.containsKey(&quot;type&quot;) ? params.get(&quot;type&quot;).toString() : null;</span>
+
+		Generator g;
+
+<span class="pc bpc" id="L356" title="1 of 2 branches missed.">		if (params.containsKey(&quot;file&quot;)) {</span>
+			// CSV file generator
+<span class="nc" id="L358">			String filename = params.get(&quot;file&quot;).toString();</span>
+<span class="nc" id="L359">			File dir = reg.getGeneratorsDir();</span>
+<span class="nc bnc" id="L360" title="All 2 branches missed.">			File f = dir != null ? new File(dir, filename) : new File(filename);</span>
+			try {
+<span class="nc" id="L362">				g = Generators.csv(f);</span>
+<span class="nc" id="L363">			} catch (Exception e) {</span>
+<span class="nc" id="L364">				throw new RuntimeException(&quot;Failed to load CSV generator &quot; + filename, e);</span>
+<span class="nc" id="L365">			}</span>
+<span class="pc bfc" id="L366" title="All 2 branches covered.">		} else if (&quot;int&quot;.equals(type)) {</span>
+<span class="fc" id="L367">			int min = toInt(params.getOrDefault(&quot;min&quot;, 0));</span>
+<span class="fc" id="L368">			int max = toInt(params.getOrDefault(&quot;max&quot;, Integer.MAX_VALUE));</span>
+<span class="fc" id="L369">			g = Generators.randomInt(min, max);</span>
+<span class="pc bpc" id="L370" title="1 of 2 branches missed.">		} else if (&quot;long&quot;.equals(type)) {</span>
+<span class="nc" id="L371">			long min = toLong(params.getOrDefault(&quot;min&quot;, 0L));</span>
+<span class="nc" id="L372">			long max = toLong(params.getOrDefault(&quot;max&quot;, Long.MAX_VALUE));</span>
+<span class="nc" id="L373">			g = Generators.randomLong(min, max);</span>
+<span class="pc bfc" id="L374" title="All 2 branches covered.">		} else if (&quot;double&quot;.equals(type)) {</span>
+<span class="fc" id="L375">			double min = toDouble(params.getOrDefault(&quot;min&quot;, 0.0));</span>
+<span class="fc" id="L376">			double max = toDouble(params.getOrDefault(&quot;max&quot;, 1.0));</span>
+<span class="fc" id="L377">			g = Generators.randomDouble(min, max);</span>
+<span class="pc bpc" id="L378" title="1 of 4 branches missed.">		} else if (&quot;bool&quot;.equals(type) || &quot;boolean&quot;.equals(type)) {</span>
+<span class="fc" id="L379">			g = Generators.randomBool();</span>
+<span class="fc bfc" id="L380" title="All 2 branches covered.">		} else if (&quot;uuid&quot;.equals(type)) {</span>
+<span class="fc" id="L381">			g = Generators.uuid();</span>
+<span class="fc bfc" id="L382" title="All 2 branches covered.">		} else if (&quot;date&quot;.equals(type)) {</span>
+<span class="pc bpc" id="L383" title="1 of 2 branches missed.">			String from = params.containsKey(&quot;from&quot;) ? params.get(&quot;from&quot;).toString() : null;</span>
+<span class="pc bpc" id="L384" title="1 of 2 branches missed.">			String to = params.containsKey(&quot;to&quot;) ? params.get(&quot;to&quot;).toString() : null;</span>
+<span class="pc bpc" id="L385" title="2 of 4 branches missed.">			g = (from != null &amp;&amp; to != null) ? Generators.dateInRange(from, to) : Generators.date();</span>
+<span class="pc bpc" id="L386" title="1 of 2 branches missed.">		} else if (&quot;timestamp&quot;.equals(type)) {</span>
+<span class="nc" id="L387">			g = Generators.timestamp();</span>
+<span class="pc bpc" id="L388" title="1 of 4 branches missed.">		} else if (&quot;sequence&quot;.equals(type) || &quot;seq&quot;.equals(type)) {</span>
+<span class="fc bfc" id="L389" title="All 2 branches covered.">			if (params.containsKey(&quot;prefix&quot;)) {</span>
+<span class="fc" id="L390">				g = Generators.sequence(params.get(&quot;prefix&quot;).toString());</span>
+			} else {
+<span class="fc" id="L392">				int start = toInt(params.getOrDefault(&quot;start&quot;, 1));</span>
+<span class="fc" id="L393">				g = Generators.sequence(start);</span>
+<span class="fc" id="L394">			}</span>
+<span class="fc bfc" id="L395" title="All 2 branches covered.">		} else if (&quot;pattern&quot;.equals(type)) {</span>
+<span class="fc" id="L396">			g = Generators.pattern(params.get(&quot;pattern&quot;).toString());</span>
+<span class="fc bfc" id="L397" title="All 2 branches covered.">		} else if (&quot;pick&quot;.equals(type)) {</span>
+<span class="fc" id="L398">			java.util.List&lt;?&gt; values = (java.util.List&lt;?&gt;) params.get(&quot;values&quot;);</span>
+<span class="fc" id="L399">			String[] arr = values.stream().map(Object::toString).toArray(String[]::new);</span>
+<span class="fc" id="L400">			g = Generators.pick(arr);</span>
+<span class="fc bfc" id="L401" title="All 2 branches covered.">		} else if (&quot;items&quot;.equals(type)) {</span>
+<span class="fc" id="L402">			java.util.List&lt;?&gt; values = (java.util.List&lt;?&gt;) params.get(&quot;values&quot;);</span>
+<span class="fc" id="L403">			java.util.List&lt;String&gt; items = values.stream().map(Object::toString).collect(java.util.stream.Collectors.toList());</span>
+<span class="fc" id="L404">			g = Generators.items(items);</span>
+<span class="fc bfc" id="L405" title="All 2 branches covered.">		} else if (&quot;constant&quot;.equals(type)) {</span>
+<span class="fc" id="L406">			g = Generators.constant(params.get(&quot;value&quot;));</span>
+<span class="pc bpc" id="L407" title="1 of 2 branches missed.">		} else if (&quot;template&quot;.equals(type)) {</span>
+<span class="fc" id="L408">			g = Generators.template(params.get(&quot;template&quot;).toString(), reg);</span>
+		} else {
+<span class="nc" id="L410">			throw new RuntimeException(&quot;Unknown generator type: &quot; + type + &quot; for generator: &quot; + name);</span>
+		}
+
+<span class="fc" id="L413">		reg.register(name, g);</span>
+<span class="fc" id="L414">	}</span>
+
+	private static int toInt(Object v) {
+<span class="pc bpc" id="L417" title="1 of 2 branches missed.">		if (v instanceof Number) return ((Number) v).intValue();</span>
+<span class="nc" id="L418">		return Integer.parseInt(v.toString());</span>
+	}
+
+	private static long toLong(Object v) {
+<span class="nc bnc" id="L422" title="All 2 branches missed.">		if (v instanceof Number) return ((Number) v).longValue();</span>
+<span class="nc" id="L423">		return Long.parseLong(v.toString());</span>
+	}
+
+	private static double toDouble(Object v) {
+<span class="pc bpc" id="L427" title="1 of 2 branches missed.">		if (v instanceof Number) return ((Number) v).doubleValue();</span>
+<span class="nc" id="L428">		return Double.parseDouble(v.toString());</span>
+	}
+
+	public JVS getWork() {
+<span class="nc" id="L432">		return ctx.work;</span>
+	}
+
+	public int getDocIndex() {
+<span class="fc" id="L436">		return ctx.docIndex;</span>
+	}
+
+	// --- Path read helpers ---
+
+	public JsonNode source(String path) {
+		try {
+<span class="fc" id="L443">			return ctx.source.get(path);</span>
+<span class="nc" id="L444">		} catch (PropaccessError e) {</span>
+<span class="nc" id="L445">			return null;</span>
+		}
+	}
+
+	public String sourceString(String path) {
+		try {
+<span class="fc" id="L451">			return ctx.source.getString(path);</span>
+<span class="nc" id="L452">		} catch (PropaccessError e) {</span>
+<span class="nc" id="L453">			return null;</span>
+		}
+	}
+
+	public JsonNode target(String path) {
+		try {
+<span class="nc" id="L459">			return ctx.target.get(path);</span>
+<span class="nc" id="L460">		} catch (PropaccessError e) {</span>
+<span class="nc" id="L461">			return null;</span>
+		}
+	}
+
+	// --- Copy operations ---
+
+	/**
+	 * Returns a CopyBuilder for fluent &quot;copy X to Y&quot; syntax.
+	 */
+	public CopyBuilder copy(String fromPath) {
+<span class="fc" id="L471">		return new CopyBuilder(ctx, fromPath);</span>
+	}
+
+	/**
+	 * Deep-copy all fields from source to target.
+	 */
+	public void copyAll() {
+<span class="fc" id="L478">		ObjectNode sourceNode = (ObjectNode) ctx.source.getJsonNode();</span>
+<span class="fc" id="L479">		ObjectNode targetNode = (ObjectNode) ctx.target.getJsonNode();</span>
+<span class="fc" id="L480">		Iterator&lt;Map.Entry&lt;String, JsonNode&gt;&gt; fields = sourceNode.properties().iterator();</span>
+<span class="fc bfc" id="L481" title="All 2 branches covered.">		while (fields.hasNext()) {</span>
+<span class="fc" id="L482">			Map.Entry&lt;String, JsonNode&gt; entry = fields.next();</span>
+<span class="fc" id="L483">			targetNode.set(entry.getKey(), entry.getValue().deepCopy());</span>
+<span class="fc" id="L484">		}</span>
+<span class="fc" id="L485">	}</span>
+
+	// --- Set / Delete ---
+
+	public void set(String path, Object value) {
+		try {
+			// Groovy GString → String conversion
+<span class="pc bpc" id="L492" title="2 of 10 branches missed.">			if (value != null &amp;&amp; !(value instanceof JsonNode) &amp;&amp; !(value instanceof String)</span>
+					&amp;&amp; !(value instanceof Number) &amp;&amp; !(value instanceof Boolean)) {
+<span class="nc" id="L494">				value = value.toString();</span>
+			}
+<span class="fc" id="L496">			ctx.set(path, value);</span>
+<span class="nc" id="L497">		} catch (PropaccessError e) {</span>
+<span class="nc" id="L498">			throw new RuntimeException(&quot;Failed to set &quot; + path, e);</span>
+<span class="fc" id="L499">		}</span>
+<span class="fc" id="L500">	}</span>
+
+	public void delete(String path) {
+		try {
+<span class="pc bpc" id="L504" title="1 of 2 branches missed.">			if (path.startsWith(&quot;target.&quot;)) {</span>
+<span class="fc" id="L505">				ctx.target.remove(path.substring(7));</span>
+			} else {
+<span class="nc" id="L507">				ctx.target.remove(path);</span>
+			}
+<span class="nc" id="L509">		} catch (PropaccessError e) {</span>
+<span class="nc" id="L510">			throw new RuntimeException(&quot;Failed to delete &quot; + path, e);</span>
+<span class="fc" id="L511">		}</span>
+<span class="fc" id="L512">	}</span>
+
+	// --- MLS helpers ---
+
+	/**
+	 * Create an MLS entry: mls &quot;target.title&quot;, text: &quot;Hello&quot;, lang: &quot;en&quot;
+	 * Groovy collects named params into a Map as the first argument.
+	 */
+	public void mls(Map&lt;String, String&gt; params, String path) {
+<span class="fc" id="L521">		mlsImpl(path, params);</span>
+<span class="fc" id="L522">	}</span>
+
+	public void mls(String path, Map&lt;String, String&gt; params) {
+<span class="nc" id="L525">		mlsImpl(path, params);</span>
+<span class="nc" id="L526">	}</span>
+
+	private void mlsImpl(String path, Map&lt;String, ?&gt; params) {
+<span class="pc bpc" id="L529" title="1 of 2 branches missed.">		String text = params.get(&quot;text&quot;) != null ? params.get(&quot;text&quot;).toString() : null;</span>
+<span class="pc bpc" id="L530" title="1 of 2 branches missed.">		String lang = params.containsKey(&quot;lang&quot;) ? params.get(&quot;lang&quot;).toString() : &quot;en&quot;;</span>
+<span class="pc bpc" id="L531" title="1 of 2 branches missed.">		if (text == null) return;</span>
+
+		try {
+<span class="pc bpc" id="L534" title="1 of 2 branches missed.">			String actualPath = path.startsWith(&quot;target.&quot;) ? path.substring(7) : path;</span>
+			// Use JVS addLangTextTemporaryReLook for initial creation (replaces any existing MLS)
+<span class="fc" id="L536">			Propaccess pa = new Propaccess(actualPath + &quot;.mls&quot;);</span>
+<span class="fc" id="L537">			ctx.target.addLangTextTemporaryReLook(pa, text, lang);</span>
+<span class="nc" id="L538">		} catch (Exception e) {</span>
+<span class="nc" id="L539">			throw new RuntimeException(&quot;Failed to set MLS at &quot; + path, e);</span>
+<span class="fc" id="L540">		}</span>
+<span class="fc" id="L541">	}</span>
+
+	/**
+	 * Append an MLS element to an existing MLS array.
+	 */
+	public void mlsAppend(Map&lt;String, String&gt; params, String path) {
+<span class="nc" id="L547">		mlsAppendImpl(path, params);</span>
+<span class="nc" id="L548">	}</span>
+
+	public void mlsAppend(String path, Map&lt;String, String&gt; params) {
+<span class="nc" id="L551">		mlsAppendImpl(path, params);</span>
+<span class="nc" id="L552">	}</span>
+
+	void mlsAppendImpl(String path, Map&lt;String, ?&gt; params) {
+<span class="nc bnc" id="L555" title="All 2 branches missed.">		String text = params.get(&quot;text&quot;) != null ? params.get(&quot;text&quot;).toString() : null;</span>
+<span class="nc bnc" id="L556" title="All 2 branches missed.">		String lang = params.containsKey(&quot;lang&quot;) ? params.get(&quot;lang&quot;).toString() : &quot;en&quot;;</span>
+<span class="nc bnc" id="L557" title="All 2 branches missed.">		if (text == null) return;</span>
+
+		try {
+<span class="nc bnc" id="L560" title="All 2 branches missed.">			String actualPath = path.startsWith(&quot;target.&quot;) ? path.substring(7) : path;</span>
+<span class="nc bnc" id="L561" title="All 2 branches missed.">			if (!actualPath.endsWith(&quot;.mls&quot;)) {</span>
+<span class="nc" id="L562">				actualPath = actualPath + &quot;.mls&quot;;</span>
+			}
+			// Use JVS addLangText which properly appends to the MLS array
+<span class="nc" id="L565">			Propaccess pa = new Propaccess(actualPath);</span>
+<span class="nc" id="L566">			ctx.target.addLangText(pa, text, lang);</span>
+<span class="nc" id="L567">		} catch (PropaccessError e) {</span>
+<span class="nc" id="L568">			throw new RuntimeException(&quot;Failed to append MLS at &quot; + path, e);</span>
+<span class="nc" id="L569">		}</span>
+<span class="nc" id="L570">	}</span>
+
+	// --- Append to array ---
+
+	public void append(String path, Object value) {
+		try {
+<span class="pc bpc" id="L576" title="1 of 2 branches missed.">			String actualPath = path.startsWith(&quot;target.&quot;) ? path.substring(7) : path;</span>
+<span class="fc" id="L577">			JsonNode existing = ctx.target.get(actualPath);</span>
+			ArrayNode arr;
+<span class="pc bpc" id="L579" title="1 of 4 branches missed.">			if (existing != null &amp;&amp; existing.isArray()) {</span>
+<span class="fc" id="L580">				arr = (ArrayNode) existing;</span>
+			} else {
+<span class="fc" id="L582">				arr = JsonNodeFactory.instance.arrayNode();</span>
+<span class="fc" id="L583">				ctx.target.set(actualPath, arr);</span>
+			}
+<span class="fc bfc" id="L585" title="All 2 branches covered.">			if (value instanceof JsonNode) {</span>
+<span class="fc" id="L586">				arr.add((JsonNode) value);</span>
+<span class="fc bfc" id="L587" title="All 2 branches covered.">			} else if (value instanceof String) {</span>
+<span class="fc" id="L588">				arr.add((String) value);</span>
+<span class="pc bpc" id="L589" title="1 of 2 branches missed.">			} else if (value instanceof Number) {</span>
+<span class="nc" id="L590">				arr.add(((Number) value).longValue());</span>
+			} else {
+<span class="fc" id="L592">				arr.add(value.toString());</span>
+			}
+<span class="nc" id="L594">		} catch (PropaccessError e) {</span>
+<span class="nc" id="L595">			throw new RuntimeException(&quot;Failed to append to &quot; + path, e);</span>
+<span class="fc" id="L596">		}</span>
+<span class="fc" id="L597">	}</span>
+
+	// --- Conditional ---
+
+	public void when(boolean condition, Closure&lt;?&gt; body) {
+<span class="fc bfc" id="L602" title="All 2 branches covered.">		if (condition) {</span>
+<span class="fc" id="L603">			body.setDelegate(this);</span>
+<span class="fc" id="L604">			body.setResolveStrategy(Closure.DELEGATE_FIRST);</span>
+<span class="fc" id="L605">			body.call();</span>
+		}
+<span class="fc" id="L607">	}</span>
+
+	// --- Looping ---
+
+	/**
+	 * Loop over elements of a source array. The closure receives each element as a JsonNode.
+	 */
+	public void loop(String sourcePath, Closure&lt;?&gt; body) {
+		try {
+<span class="pc bpc" id="L616" title="1 of 2 branches missed.">			String actualPath = sourcePath.startsWith(&quot;source.&quot;) ? sourcePath.substring(7) : sourcePath;</span>
+			// Strip trailing [] if present
+<span class="pc bpc" id="L618" title="1 of 2 branches missed.">			if (actualPath.endsWith(&quot;[]&quot;)) {</span>
+<span class="nc" id="L619">				actualPath = actualPath.substring(0, actualPath.length() - 2);</span>
+			}
+<span class="fc" id="L621">			JsonNode arr = ctx.source.get(actualPath);</span>
+<span class="pc bpc" id="L622" title="2 of 4 branches missed.">			if (arr != null &amp;&amp; arr.isArray()) {</span>
+<span class="fc bfc" id="L623" title="All 2 branches covered.">				for (int i = 0; i &lt; arr.size(); i++) {</span>
+<span class="fc" id="L624">					body.call(arr.get(i));</span>
+				}
+			}
+<span class="nc" id="L627">		} catch (PropaccessError e) {</span>
+<span class="nc" id="L628">			throw new RuntimeException(&quot;Failed to loop over &quot; + sourcePath, e);</span>
+<span class="fc" id="L629">		}</span>
+<span class="fc" id="L630">	}</span>
+
+	/**
+	 * Loop N times. Closure receives the index (0-based).
+	 */
+	public void times(int n, Closure&lt;?&gt; body) {
+<span class="fc bfc" id="L636" title="All 2 branches covered.">		for (int i = 0; i &lt; n; i++) {</span>
+<span class="fc" id="L637">			body.call(i);</span>
+		}
+<span class="fc" id="L639">	}</span>
+
+	// --- Convenience: conditional delete, array transform, default, coalesce ---
+
+	/**
+	 * Delete a target path only if the closure evaluates truthy against the current value at
+	 * {@code path}. The closure receives the value as a {@link JsonNode} (may be {@code null}).
+	 *
+	 * &lt;pre&gt;{@code
+	 * deleteIf(&quot;target.status&quot;) { it?.textValue() == &quot;draft&quot; }
+	 * }&lt;/pre&gt;
+	 */
+	public void deleteIf(String path, Closure&lt;?&gt; pred) {
+		JsonNode current;
+		try {
+<span class="pc bpc" id="L654" title="1 of 2 branches missed.">			String actualPath = path.startsWith(&quot;target.&quot;) ? path.substring(7) : path;</span>
+<span class="fc" id="L655">			current = ctx.target.get(actualPath);</span>
+<span class="nc" id="L656">		} catch (PropaccessError e) {</span>
+<span class="nc" id="L657">			return; // nothing to delete</span>
+<span class="fc" id="L658">		}</span>
+<span class="fc" id="L659">		pred.setDelegate(this);</span>
+<span class="fc" id="L660">		pred.setResolveStrategy(Closure.DELEGATE_FIRST);</span>
+<span class="fc" id="L661">		Object result = pred.call(current);</span>
+<span class="fc bfc" id="L662" title="All 2 branches covered.">		if (isTruthy(result)) {</span>
+<span class="fc" id="L663">			delete(path);</span>
+		}
+<span class="fc" id="L665">	}</span>
+
+	/**
+	 * Element-wise transform over an array at {@code path}. The closure is invoked once per
+	 * element and its return value replaces the element. The path is resolved against the
+	 * target by default (or source if prefixed).
+	 *
+	 * &lt;pre&gt;{@code
+	 * mapArray(&quot;target.tags&quot;) { tag -&gt; tag.textValue().toLowerCase() }
+	 * }&lt;/pre&gt;
+	 */
+	public void mapArray(String path, Closure&lt;?&gt; transform) {
+		try {
+			JVS root;
+			String actualPath;
+<span class="pc bpc" id="L680" title="1 of 2 branches missed.">			if (path.startsWith(&quot;source.&quot;)) {</span>
+<span class="nc" id="L681">				root = ctx.source;</span>
+<span class="nc" id="L682">				actualPath = path.substring(7);</span>
+<span class="pc bpc" id="L683" title="1 of 2 branches missed.">			} else if (path.startsWith(&quot;target.&quot;)) {</span>
+<span class="fc" id="L684">				root = ctx.target;</span>
+<span class="fc" id="L685">				actualPath = path.substring(7);</span>
+			} else {
+<span class="nc" id="L687">				root = ctx.target;</span>
+<span class="nc" id="L688">				actualPath = path;</span>
+			}
+<span class="fc" id="L690">			JsonNode existing = root.get(actualPath);</span>
+<span class="pc bpc" id="L691" title="1 of 4 branches missed.">			if (existing == null || !existing.isArray()) return;</span>
+<span class="fc" id="L692">			ArrayNode arr = (ArrayNode) existing;</span>
+<span class="fc" id="L693">			transform.setDelegate(this);</span>
+<span class="fc" id="L694">			transform.setResolveStrategy(Closure.DELEGATE_FIRST);</span>
+<span class="fc" id="L695">			ArrayNode replacement = JsonNodeFactory.instance.arrayNode();</span>
+<span class="fc bfc" id="L696" title="All 2 branches covered.">			for (int i = 0; i &lt; arr.size(); i++) {</span>
+<span class="fc" id="L697">				Object mapped = transform.call(arr.get(i));</span>
+<span class="fc" id="L698">				replacement.add(toJsonNode(mapped));</span>
+			}
+<span class="fc" id="L700">			root.set(actualPath, replacement);</span>
+<span class="nc" id="L701">		} catch (PropaccessError e) {</span>
+<span class="nc" id="L702">			throw new RuntimeException(&quot;mapArray failed on &quot; + path, e);</span>
+<span class="fc" id="L703">		}</span>
+<span class="fc" id="L704">	}</span>
+
+	/**
+	 * Set a default value at {@code path} only if it is currently null or missing. Existing
+	 * non-null values are left untouched.
+	 *
+	 * &lt;pre&gt;{@code
+	 * ifMissing &quot;target.status&quot;, &quot;draft&quot;
+	 * }&lt;/pre&gt;
+	 */
+	public void ifMissing(String path, Object defaultValue) {
+		try {
+<span class="pc bpc" id="L716" title="1 of 2 branches missed.">			String actualPath = path.startsWith(&quot;target.&quot;) ? path.substring(7) : path;</span>
+<span class="fc" id="L717">			JsonNode current = ctx.target.get(actualPath);</span>
+<span class="pc bpc" id="L718" title="1 of 4 branches missed.">			if (current == null || current.isNull()) {</span>
+<span class="fc" id="L719">				set(path, defaultValue);</span>
+			}
+<span class="nc" id="L721">		} catch (PropaccessError e) {</span>
+			// Target path doesn't resolve — treat as missing and set the default.
+<span class="nc" id="L723">			set(path, defaultValue);</span>
+<span class="fc" id="L724">		}</span>
+<span class="fc" id="L725">	}</span>
+
+	/**
+	 * Return the value of the first path whose resolved value is non-null. Paths are checked
+	 * left-to-right and may be either {@code source.*} or {@code target.*}. Returns {@code null}
+	 * if every candidate is absent.
+	 *
+	 * &lt;pre&gt;{@code
+	 * set &quot;target.display&quot;, coalesce(&quot;source.nickname&quot;, &quot;source.name&quot;, &quot;target.fallback&quot;)
+	 * }&lt;/pre&gt;
+	 */
+	public JsonNode coalesce(String... paths) {
+<span class="pc bpc" id="L737" title="1 of 2 branches missed.">		for (String p : paths) {</span>
+			JsonNode v;
+<span class="pc bpc" id="L739" title="1 of 2 branches missed.">			if (p.startsWith(&quot;source.&quot;)) v = source(p.substring(7));</span>
+<span class="nc bnc" id="L740" title="All 2 branches missed.">			else if (p.startsWith(&quot;target.&quot;)) v = target(p.substring(7));</span>
+<span class="nc" id="L741">			else v = source(p); // default to source, consistent with the rest of the DSL</span>
+<span class="pc bpc" id="L742" title="1 of 4 branches missed.">			if (v != null &amp;&amp; !v.isNull()) return v;</span>
+		}
+<span class="nc" id="L744">		return null;</span>
+	}
+
+	private static boolean isTruthy(Object o) {
+<span class="pc bpc" id="L748" title="1 of 2 branches missed.">		if (o == null) return false;</span>
+<span class="pc bpc" id="L749" title="1 of 2 branches missed.">		if (o instanceof Boolean b) return b;</span>
+<span class="nc bnc" id="L750" title="All 4 branches missed.">		if (o instanceof Number n) return n.doubleValue() != 0.0;</span>
+<span class="nc bnc" id="L751" title="All 4 branches missed.">		if (o instanceof String s) return !s.isEmpty();</span>
+<span class="nc bnc" id="L752" title="All 6 branches missed.">		if (o instanceof JsonNode j) return !j.isNull() &amp;&amp; !j.isMissingNode()</span>
+<span class="nc bnc" id="L753" title="All 4 branches missed.">				&amp;&amp; (!j.isString() || !JsonValues.textValue(j).isEmpty())</span>
+<span class="nc bnc" id="L754" title="All 4 branches missed.">				&amp;&amp; (!j.isBoolean() || JsonValues.booleanValue(j));</span>
+<span class="nc" id="L755">		return true;</span>
+	}
+
+	private static JsonNode toJsonNode(Object o) {
+<span class="pc bpc" id="L759" title="1 of 2 branches missed.">		if (o == null) return JsonNodeFactory.instance.nullNode();</span>
+<span class="pc bpc" id="L760" title="1 of 2 branches missed.">		if (o instanceof JsonNode j) return j;</span>
+<span class="pc bpc" id="L761" title="1 of 2 branches missed.">		if (o instanceof String s) return JsonNodeFactory.instance.stringNode(s);</span>
+<span class="nc bnc" id="L762" title="All 2 branches missed.">		if (o instanceof Integer i) return JsonNodeFactory.instance.numberNode(i);</span>
+<span class="nc bnc" id="L763" title="All 2 branches missed.">		if (o instanceof Long l) return JsonNodeFactory.instance.numberNode(l);</span>
+<span class="nc bnc" id="L764" title="All 2 branches missed.">		if (o instanceof Double d) return JsonNodeFactory.instance.numberNode(d);</span>
+<span class="nc bnc" id="L765" title="All 2 branches missed.">		if (o instanceof Boolean b) return JsonNodeFactory.instance.booleanNode(b);</span>
+<span class="nc" id="L766">		return JsonNodeFactory.instance.stringNode(o.toString());</span>
+	}
+
+	// --- Fluent copy builder ---
+
+	public static class CopyBuilder {
+		private final MappingContext ctx;
+		private final String fromPath;
+
+<span class="fc" id="L775">		CopyBuilder(MappingContext ctx, String fromPath) {</span>
+<span class="fc" id="L776">			this.ctx = ctx;</span>
+<span class="fc" id="L777">			this.fromPath = fromPath;</span>
+<span class="fc" id="L778">		}</span>
+
+		public void to(String toPath) {
+			try {
+<span class="fc" id="L782">				JsonNode val = ctx.get(fromPath);</span>
+<span class="pc bpc" id="L783" title="1 of 2 branches missed.">				if (val != null) {</span>
+<span class="fc" id="L784">					ctx.set(toPath, val.deepCopy());</span>
+				}
+<span class="nc" id="L786">			} catch (PropaccessError e) {</span>
+<span class="nc" id="L787">				throw new RuntimeException(&quot;Copy failed: &quot; + fromPath + &quot; -&gt; &quot; + toPath, e);</span>
+<span class="fc" id="L788">			}</span>
+<span class="fc" id="L789">		}</span>
+	}
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

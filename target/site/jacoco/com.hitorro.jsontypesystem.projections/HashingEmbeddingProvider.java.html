@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>HashingEmbeddingProvider.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">hitorro-jsontypesystem</a> &gt; <a href="index.source.html" class="el_package">com.hitorro.jsontypesystem.projections</a> &gt; <span class="el_source">HashingEmbeddingProvider.java</span></div><h1>HashingEmbeddingProvider.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2006-2026 Chris Collins
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the &quot;Software&quot;), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all
+ * copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED &quot;AS IS&quot;, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
+ */
+package com.hitorro.jsontypesystem.projections;
+
+/**
+ * Deterministic feature-hashing {@link EmbeddingProvider}. &lt;b&gt;Not a language model.&lt;/b&gt;
+ *
+ * &lt;p&gt;Tokenises on whitespace and hashes tokens into fixed-dimensional space. Vectors are
+ * consistent for identical input and different for different inputs, which is enough for
+ * unit-testing the {@link com.hitorro.jsontypesystem.executors.VectorizeAction VectorizeAction}
+ * wiring, but the resulting vectors are &lt;em&gt;not&lt;/em&gt; semantically meaningful — they capture
+ * lexical overlap only. Two paraphrases will look completely dissimilar; two unrelated docs
+ * that share stopwords will look similar.
+ *
+ * &lt;p&gt;&lt;b&gt;Test-only. Do not wire as a production or retrieval default.&lt;/b&gt; Real callers must
+ * plug in a real sentence-embedding backend (ONNX-hosted transformer, remote inference
+ * service, etc.). Behavior on non-Latin scripts (CJK, Thai, Arabic) is particularly
+ * unrepresentative — this whitespace tokeniser produces very short token lists on scripts
+ * without inter-word spaces, and the resulting vectors won't cluster or dedup usefully.
+ */
+public final class HashingEmbeddingProvider implements EmbeddingProvider {
+
+    private final int dims;
+
+    public HashingEmbeddingProvider() {
+<span class="nc" id="L45">        this(128);</span>
+<span class="nc" id="L46">    }</span>
+
+<span class="fc" id="L48">    public HashingEmbeddingProvider(int dims) {</span>
+<span class="pc bpc" id="L49" title="1 of 2 branches missed.">        if (dims &lt;= 0) throw new IllegalArgumentException(&quot;dims must be &gt; 0&quot;);</span>
+<span class="fc" id="L50">        this.dims = dims;</span>
+<span class="fc" id="L51">    }</span>
+
+    @Override
+    public int dimensions() {
+<span class="fc" id="L55">        return dims;</span>
+    }
+
+    @Override
+    public float[] embed(String text) {
+<span class="fc" id="L60">        float[] v = new float[dims];</span>
+<span class="pc bpc" id="L61" title="2 of 4 branches missed.">        if (text == null || text.isEmpty()) return v;</span>
+        // Simple whitespace tokenization + Murmur-style mix into dimension buckets.
+<span class="fc" id="L63">        int start = 0;</span>
+<span class="fc bfc" id="L64" title="All 2 branches covered.">        for (int i = 0; i &lt;= text.length(); i++) {</span>
+<span class="fc bfc" id="L65" title="All 4 branches covered.">            if (i == text.length() || Character.isWhitespace(text.charAt(i))) {</span>
+<span class="fc bfc" id="L66" title="All 2 branches covered.">                if (i &gt; start) {</span>
+<span class="fc" id="L67">                    int h = hash(text, start, i);</span>
+<span class="fc" id="L68">                    int bucket = Math.floorMod(h, dims);</span>
+                    // Sign bit gives the token a stable ±1 contribution — reduces collisions.
+<span class="fc bfc" id="L70" title="All 2 branches covered.">                    v[bucket] += ((h &gt;&gt;&gt; 31) == 0) ? 1.0f : -1.0f;</span>
+                }
+<span class="fc" id="L72">                start = i + 1;</span>
+            }
+        }
+        // L2-normalize so cosine similarity is bounded to [-1, 1].
+<span class="fc" id="L76">        double norm = 0.0;</span>
+<span class="fc bfc" id="L77" title="All 2 branches covered.">        for (float x : v) norm += x * x;</span>
+<span class="fc bfc" id="L78" title="All 2 branches covered.">        if (norm &gt; 0.0) {</span>
+<span class="fc" id="L79">            float inv = (float) (1.0 / Math.sqrt(norm));</span>
+<span class="fc bfc" id="L80" title="All 2 branches covered.">            for (int i = 0; i &lt; v.length; i++) v[i] *= inv;</span>
+        }
+<span class="fc" id="L82">        return v;</span>
+    }
+
+    private static int hash(CharSequence s, int from, int to) {
+<span class="fc" id="L86">        int h = 0x811c9dc5; // FNV-1a offset</span>
+<span class="fc bfc" id="L87" title="All 2 branches covered.">        for (int i = from; i &lt; to; i++) {</span>
+<span class="fc" id="L88">            h ^= Character.toLowerCase(s.charAt(i));</span>
+<span class="fc" id="L89">            h *= 0x01000193;</span>
+        }
+<span class="fc" id="L91">        return h;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

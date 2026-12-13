@@ -1,0 +1,274 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>Generators.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">hitorro-jsontypesystem</a> &gt; <a href="index.source.html" class="el_package">com.hitorro.jsontypesystem.datamapper</a> &gt; <span class="el_source">Generators.java</span></div><h1>Generators.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2006-2025 Chris Collins
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the &quot;Software&quot;), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all
+ * copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED &quot;AS IS&quot;, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
+ */
+package com.hitorro.jsontypesystem.datamapper;
+
+import java.io.File;
+import java.io.IOException;
+import java.text.SimpleDateFormat;
+import java.util.Arrays;
+import java.util.Date;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * Factory methods for built-in {@link Generator} implementations.
+ */
+<span class="nc" id="L39">public class Generators {</span>
+
+	// --- CSV / list-based ---
+
+	public static Generator csv(File file) throws IOException {
+<span class="fc" id="L44">		CyclingList list = CyclingList.fromCsv(file);</span>
+<span class="fc" id="L45">		return list::next;</span>
+	}
+
+	public static Generator csv(File dir, String filename) throws IOException {
+<span class="nc" id="L49">		return csv(new File(dir, filename));</span>
+	}
+
+	public static Generator items(String... values) {
+<span class="fc" id="L53">		CyclingList list = new CyclingList(Arrays.asList(values));</span>
+<span class="fc" id="L54">		return list::next;</span>
+	}
+
+	public static Generator items(List&lt;String&gt; values) {
+<span class="fc" id="L58">		CyclingList list = new CyclingList(values);</span>
+<span class="fc" id="L59">		return list::next;</span>
+	}
+
+	// --- Random numbers ---
+
+	public static Generator randomInt(int min, int max) {
+<span class="fc" id="L65">		return () -&gt; ThreadLocalRandom.current().nextInt(min, max + 1);</span>
+	}
+
+	public static Generator randomLong(long min, long max) {
+<span class="nc" id="L69">		return () -&gt; ThreadLocalRandom.current().nextLong(min, max + 1);</span>
+	}
+
+	public static Generator randomDouble(double min, double max) {
+<span class="fc" id="L73">		return () -&gt; min + ThreadLocalRandom.current().nextDouble() * (max - min);</span>
+	}
+
+	public static Generator randomBool() {
+<span class="fc" id="L77">		return () -&gt; ThreadLocalRandom.current().nextBoolean();</span>
+	}
+
+	// --- Random choice ---
+
+	public static Generator pick(String... options) {
+<span class="fc" id="L83">		return () -&gt; options[ThreadLocalRandom.current().nextInt(options.length)];</span>
+	}
+
+	public static Generator pick(List&lt;String&gt; options) {
+<span class="nc" id="L87">		return () -&gt; options.get(ThreadLocalRandom.current().nextInt(options.size()));</span>
+	}
+
+	public static Generator weightedPick(String[] options, double[] weights) {
+<span class="fc" id="L91">		double total = 0;</span>
+<span class="fc bfc" id="L92" title="All 2 branches covered.">		for (double w : weights) total += w;</span>
+<span class="fc" id="L93">		double[] normalized = new double[weights.length];</span>
+<span class="fc bfc" id="L94" title="All 2 branches covered.">		for (int i = 0; i &lt; weights.length; i++) normalized[i] = weights[i] / total;</span>
+<span class="fc" id="L95">		return () -&gt; {</span>
+<span class="fc" id="L96">			double r = ThreadLocalRandom.current().nextDouble();</span>
+<span class="fc" id="L97">			double cumulative = 0;</span>
+<span class="pc bpc" id="L98" title="1 of 2 branches missed.">			for (int i = 0; i &lt; normalized.length; i++) {</span>
+<span class="fc" id="L99">				cumulative += normalized[i];</span>
+<span class="fc bfc" id="L100" title="All 2 branches covered.">				if (r &lt; cumulative) return options[i];</span>
+			}
+<span class="nc" id="L102">			return options[options.length - 1];</span>
+		};
+	}
+
+	// --- Dates and times ---
+
+	public static Generator uuid() {
+<span class="fc" id="L109">		return () -&gt; UUID.randomUUID().toString();</span>
+	}
+
+	public static Generator date() {
+<span class="fc" id="L113">		long now = System.currentTimeMillis();</span>
+<span class="fc" id="L114">		long fiveYearsAgo = now - (5L * 365 * 24 * 60 * 60 * 1000);</span>
+<span class="fc" id="L115">		return dateInRange(fiveYearsAgo, now);</span>
+	}
+
+	public static Generator dateInRange(String from, String to) {
+		try {
+<span class="fc" id="L120">			SimpleDateFormat sdf = new SimpleDateFormat(&quot;yyyy-MM-dd&quot;);</span>
+<span class="fc" id="L121">			long fromMs = sdf.parse(from).getTime();</span>
+<span class="fc" id="L122">			long toMs = sdf.parse(to).getTime();</span>
+<span class="fc" id="L123">			return dateInRange(fromMs, toMs);</span>
+<span class="nc" id="L124">		} catch (Exception e) {</span>
+<span class="nc" id="L125">			return date();</span>
+		}
+	}
+
+	private static Generator dateInRange(long fromMs, long toMs) {
+<span class="fc" id="L130">		return () -&gt; {</span>
+<span class="fc" id="L131">			long random = ThreadLocalRandom.current().nextLong(fromMs, toMs);</span>
+<span class="fc" id="L132">			return new SimpleDateFormat(&quot;yyyy-MM-dd'T'HH:mm:ss'Z'&quot;).format(new Date(random));</span>
+		};
+	}
+
+	public static Generator timestamp() {
+<span class="pc" id="L137">		return () -&gt; System.currentTimeMillis();</span>
+	}
+
+	public static Generator isoNow() {
+<span class="pc" id="L141">		return () -&gt; new SimpleDateFormat(&quot;yyyy-MM-dd'T'HH:mm:ss'Z'&quot;).format(new Date());</span>
+	}
+
+	// --- Sequences ---
+
+	public static Generator sequence() {
+<span class="fc" id="L147">		return sequence(1);</span>
+	}
+
+	public static Generator sequence(int start) {
+<span class="fc" id="L151">		AtomicInteger counter = new AtomicInteger(start);</span>
+<span class="fc" id="L152">		return counter::getAndIncrement;</span>
+	}
+
+	public static Generator sequence(String prefix) {
+<span class="fc" id="L156">		AtomicInteger counter = new AtomicInteger(1);</span>
+<span class="fc" id="L157">		return () -&gt; prefix + counter.getAndIncrement();</span>
+	}
+
+	// --- Patterns ---
+
+	/**
+	 * Generate strings from a pattern. Placeholders:
+	 * &lt;ul&gt;
+	 *   &lt;li&gt;{@code #} — random digit (0-9)&lt;/li&gt;
+	 *   &lt;li&gt;{@code ?} — random uppercase letter (A-Z)&lt;/li&gt;
+	 *   &lt;li&gt;{@code *} — random alphanumeric&lt;/li&gt;
+	 * &lt;/ul&gt;
+	 * Example: {@code pattern(&quot;###-???-####&quot;)} → &quot;123-ABC-4567&quot;
+	 */
+	public static Generator pattern(String pat) {
+<span class="fc" id="L172">		return () -&gt; {</span>
+<span class="fc" id="L173">			StringBuilder sb = new StringBuilder(pat.length());</span>
+<span class="fc" id="L174">			ThreadLocalRandom rnd = ThreadLocalRandom.current();</span>
+<span class="fc bfc" id="L175" title="All 2 branches covered.">			for (int i = 0; i &lt; pat.length(); i++) {</span>
+<span class="fc" id="L176">				char c = pat.charAt(i);</span>
+<span class="pc bpc" id="L177" title="1 of 4 branches missed.">				switch (c) {</span>
+					case '#':
+<span class="fc" id="L179">						sb.append(rnd.nextInt(10));</span>
+<span class="fc" id="L180">						break;</span>
+					case '?':
+<span class="fc" id="L182">						sb.append((char) ('A' + rnd.nextInt(26)));</span>
+<span class="fc" id="L183">						break;</span>
+					case '*':
+<span class="nc" id="L185">						int r = rnd.nextInt(36);</span>
+<span class="nc bnc" id="L186" title="All 2 branches missed.">						sb.append(r &lt; 10 ? (char) ('0' + r) : (char) ('A' + r - 10));</span>
+<span class="nc" id="L187">						break;</span>
+					default:
+<span class="fc" id="L189">						sb.append(c);</span>
+				}
+			}
+<span class="fc" id="L192">			return sb.toString();</span>
+		};
+	}
+
+	// --- Composite ---
+
+	/**
+	 * Combine multiple generators with a separator.
+	 * Example: {@code composite(&quot; &quot;, firstNameGen, lastNameGen)} → &quot;Alice Smith&quot;
+	 */
+	public static Generator composite(String separator, Generator... parts) {
+<span class="fc" id="L203">		return () -&gt; {</span>
+<span class="fc" id="L204">			StringBuilder sb = new StringBuilder();</span>
+<span class="fc bfc" id="L205" title="All 2 branches covered.">			for (Generator g : parts) {</span>
+<span class="fc bfc" id="L206" title="All 2 branches covered.">				if (sb.length() &gt; 0) sb.append(separator);</span>
+<span class="fc" id="L207">				sb.append(g.nextString());</span>
+			}
+<span class="fc" id="L209">			return sb.toString();</span>
+		};
+	}
+
+	/**
+	 * Template with named generator substitution.
+	 * Example: {@code template(&quot;Dear {first} {last}&quot;, registry)} → &quot;Dear Alice Smith&quot;
+	 */
+	public static Generator template(String tmpl, GeneratorRegistry registry) {
+<span class="fc" id="L218">		Pattern p = Pattern.compile(&quot;\\{(\\w+)}&quot;);</span>
+<span class="fc" id="L219">		return () -&gt; {</span>
+<span class="fc" id="L220">			Matcher m = p.matcher(tmpl);</span>
+<span class="fc" id="L221">			StringBuilder sb = new StringBuilder();</span>
+<span class="fc bfc" id="L222" title="All 2 branches covered.">			while (m.find()) {</span>
+<span class="fc" id="L223">				String name = m.group(1);</span>
+<span class="fc" id="L224">				Generator g = registry.get(name);</span>
+<span class="pc bpc" id="L225" title="1 of 2 branches missed.">				String replacement = g != null ? g.nextString() : &quot;{&quot; + name + &quot;}&quot;;</span>
+<span class="fc" id="L226">				m.appendReplacement(sb, Matcher.quoteReplacement(replacement));</span>
+<span class="fc" id="L227">			}</span>
+<span class="fc" id="L228">			m.appendTail(sb);</span>
+<span class="fc" id="L229">			return sb.toString();</span>
+		};
+	}
+
+	// --- Conditional ---
+
+	/**
+	 * Conditional generator — picks between two generators based on a runtime condition.
+	 * Example: salary depends on department.
+	 */
+	public static Generator conditional(java.util.function.BooleanSupplier condition,
+	                                     Generator ifTrue, Generator ifFalse) {
+<span class="fc bfc" id="L241" title="All 2 branches covered.">		return () -&gt; condition.getAsBoolean() ? ifTrue.next() : ifFalse.next();</span>
+	}
+
+	// --- Transform ---
+
+	/**
+	 * Transform the output of a generator.
+	 * Example: {@code transform(nameGen, s -&gt; s.toUpperCase())}
+	 */
+	public static Generator transform(Generator base, java.util.function.Function&lt;Object, Object&gt; fn) {
+<span class="fc" id="L251">		return () -&gt; fn.apply(base.next());</span>
+	}
+
+	/**
+	 * Format string with generator values.
+	 * Example: {@code format(&quot;%s %s&quot;, firstNameGen, lastNameGen)} → &quot;Alice Smith&quot;
+	 */
+	public static Generator format(String pattern, Generator... generators) {
+<span class="fc" id="L259">		return () -&gt; {</span>
+<span class="fc" id="L260">			Object[] args = new Object[generators.length];</span>
+<span class="fc bfc" id="L261" title="All 2 branches covered.">			for (int i = 0; i &lt; generators.length; i++) {</span>
+<span class="fc" id="L262">				args[i] = generators[i].next();</span>
+			}
+<span class="fc" id="L264">			return String.format(pattern, args);</span>
+		};
+	}
+
+	// --- Constant ---
+
+	public static Generator constant(Object value) {
+<span class="fc" id="L271">		return () -&gt; value;</span>
+	}
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

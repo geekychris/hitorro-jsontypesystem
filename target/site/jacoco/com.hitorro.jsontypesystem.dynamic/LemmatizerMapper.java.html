@@ -1,0 +1,109 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>LemmatizerMapper.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">hitorro-jsontypesystem</a> &gt; <a href="index.source.html" class="el_package">com.hitorro.jsontypesystem.dynamic</a> &gt; <span class="el_source">LemmatizerMapper.java</span></div><h1>LemmatizerMapper.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2006-2026 Chris Collins
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the &quot;Software&quot;), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all
+ * copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED &quot;AS IS&quot;, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
+ */
+package com.hitorro.jsontypesystem.dynamic;
+
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.JsonNodeFactory;
+import com.hitorro.jsontypesystem.JVS;
+import com.hitorro.language.Iso639Table;
+import com.hitorro.language.IsoLanguage;
+import com.hitorro.language.LemmatizerModelSingleton;
+import com.hitorro.util.json.keys.propaccess.Propaccess;
+import opennlp.tools.lemmatizer.LemmatizerME;
+import opennlp.tools.lemmatizer.LemmatizerModel;
+import com.hitorro.util.json.JsonValues;
+
+/**
+ * Dynamic field mapper that produces an array of lemma strings from token + POS-tag pairs.
+ *
+ * &lt;p&gt;Type-def usage (three input fields, in this order):
+ * &lt;pre&gt;{@code
+ * {
+ *   &quot;name&quot;: &quot;lemmas&quot;,
+ *   &quot;type&quot;: &quot;core_string&quot;,
+ *   &quot;vector&quot;: true,
+ *   &quot;dynamic&quot;: &quot;com.hitorro.jsontypesystem.dynamic.LemmatizerMapper&quot;,
+ *   &quot;fields&quot;: [&quot;.lang&quot;, &quot;.tokens&quot;, &quot;.posTags&quot;]
+ * }
+ * }&lt;/pre&gt;
+ *
+ * &lt;p&gt;Inputs:
+ * &lt;ul&gt;
+ *   &lt;li&gt;&lt;b&gt;lang&lt;/b&gt; — ISO-639 code (2- or 3-letter). Selects the per-language OpenNLP model.&lt;/li&gt;
+ *   &lt;li&gt;&lt;b&gt;tokens&lt;/b&gt; — array of token strings.&lt;/li&gt;
+ *   &lt;li&gt;&lt;b&gt;posTags&lt;/b&gt; — array of PennTreebank POS tags, same length as tokens.&lt;/li&gt;
+ * &lt;/ul&gt;
+ *
+ * &lt;p&gt;Returns an {@link ArrayNode} of lemmas, or {@code null} if:
+ * &lt;ul&gt;
+ *   &lt;li&gt;the language model is not installed for {@code lang},&lt;/li&gt;
+ *   &lt;li&gt;either input array is missing or non-array,&lt;/li&gt;
+ *   &lt;li&gt;tokens and posTags have mismatched lengths (would produce garbage lemmas).&lt;/li&gt;
+ * &lt;/ul&gt;
+ *
+ * &lt;p&gt;Callers who don't have per-language {@code {lang}-lemmatizer.bin} models installed can
+ * ignore this mapper — the module still ships with the existing Snowball stemmer for the
+ * cases where a stem is good enough.
+ */
+<span class="nc" id="L68">public class LemmatizerMapper extends DynamicFieldMapper {</span>
+
+    @Override
+    public JsonNode map(JVS jvs, Propaccess pa, int depth) {
+<span class="nc" id="L72">        JsonNode[] arr = getValues(jvs, pa, depth);</span>
+<span class="nc bnc" id="L73" title="All 2 branches missed.">        if (arr.length &lt; 3) return null;</span>
+
+<span class="nc" id="L75">        JsonNode langNode = arr[0];</span>
+<span class="nc" id="L76">        JsonNode tokensNode = arr[1];</span>
+<span class="nc" id="L77">        JsonNode tagsNode = arr[2];</span>
+
+<span class="nc bnc" id="L79" title="All 4 branches missed.">        if (langNode == null || !langNode.isString()) return null;</span>
+<span class="nc bnc" id="L80" title="All 4 branches missed.">        if (tokensNode == null || !tokensNode.isArray()) return null;</span>
+<span class="nc bnc" id="L81" title="All 4 branches missed.">        if (tagsNode == null || !tagsNode.isArray()) return null;</span>
+
+<span class="nc" id="L83">        int n = tokensNode.size();</span>
+<span class="nc bnc" id="L84" title="All 2 branches missed.">        if (tagsNode.size() != n) return null; // mismatched arrays — refuse rather than mislemmatise</span>
+<span class="nc bnc" id="L85" title="All 2 branches missed.">        if (n == 0) return JsonNodeFactory.instance.arrayNode();</span>
+
+<span class="nc" id="L87">        IsoLanguage lang = Iso639Table.getInstance().getRow(JsonValues.textValue(langNode));</span>
+<span class="nc bnc" id="L88" title="All 2 branches missed.">        if (lang == null) return null;</span>
+
+<span class="nc" id="L90">        LemmatizerModel model = LemmatizerModelSingleton.singleton.get(lang);</span>
+<span class="nc bnc" id="L91" title="All 2 branches missed.">        if (model == null) return null;</span>
+<span class="nc" id="L92">        LemmatizerME lemmatizer = new LemmatizerME(model);</span>
+
+<span class="nc" id="L94">        String[] tokens = new String[n];</span>
+<span class="nc" id="L95">        String[] tags = new String[n];</span>
+<span class="nc bnc" id="L96" title="All 2 branches missed.">        for (int i = 0; i &lt; n; i++) {</span>
+<span class="nc" id="L97">            tokens[i] = JsonValues.textValue(tokensNode.get(i));</span>
+<span class="nc" id="L98">            tags[i] = JsonValues.textValue(tagsNode.get(i));</span>
+        }
+<span class="nc" id="L100">        String[] lemmas = lemmatizer.lemmatize(tokens, tags);</span>
+
+<span class="nc" id="L102">        ArrayNode out = JsonNodeFactory.instance.arrayNode();</span>
+<span class="nc bnc" id="L103" title="All 2 branches missed.">        for (String lemma : lemmas) {</span>
+<span class="nc" id="L104">            out.add(lemma);</span>
+        }
+<span class="nc" id="L106">        return out;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

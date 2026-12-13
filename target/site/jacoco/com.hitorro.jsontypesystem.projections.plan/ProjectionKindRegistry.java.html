@@ -1,0 +1,243 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ProjectionKindRegistry.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">hitorro-jsontypesystem</a> &gt; <a href="index.source.html" class="el_package">com.hitorro.jsontypesystem.projections.plan</a> &gt; <span class="el_source">ProjectionKindRegistry.java</span></div><h1>ProjectionKindRegistry.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2006-2026 Chris Collins
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the &quot;Software&quot;), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all
+ * copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED &quot;AS IS&quot;, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
+ */
+package com.hitorro.jsontypesystem.projections.plan;
+
+import com.hitorro.jsontypesystem.BaseT;
+import com.hitorro.jsontypesystem.Type;
+import com.hitorro.jsontypesystem.executors.BaseProjectionFactoryMapper;
+import com.hitorro.jsontypesystem.executors.EnrichFactory;
+import com.hitorro.jsontypesystem.executors.ExecutionBuilder;
+import com.hitorro.jsontypesystem.executors.ExecutorFactory;
+import com.hitorro.jsontypesystem.executors.FingerprintFactory;
+import com.hitorro.jsontypesystem.executors.I18nFactory;
+import com.hitorro.jsontypesystem.executors.IndexerFactory;
+import com.hitorro.jsontypesystem.executors.MaterializeFactory;
+import com.hitorro.jsontypesystem.executors.RedactFactory;
+import com.hitorro.jsontypesystem.executors.ValidateFactory;
+import com.hitorro.jsontypesystem.executors.VectorizeFactory;
+import com.hitorro.jsontypesystem.grouppredicates.GroupNameFilter;
+import com.hitorro.jsontypesystem.projections.plan.actions.EnrichPlanAction;
+import com.hitorro.jsontypesystem.projections.plan.actions.FingerprintPlanAction;
+import com.hitorro.jsontypesystem.projections.plan.actions.I18nPlanAction;
+import com.hitorro.jsontypesystem.projections.plan.actions.IndexPlanAction;
+import com.hitorro.jsontypesystem.projections.plan.actions.MaterializePlanAction;
+import com.hitorro.jsontypesystem.projections.plan.actions.RedactPlanAction;
+import com.hitorro.jsontypesystem.projections.plan.actions.RemovePlanAction;
+import com.hitorro.jsontypesystem.projections.plan.actions.ValidatePlanAction;
+import com.hitorro.jsontypesystem.projections.plan.actions.VectorizePlanAction;
+import com.hitorro.util.core.iterator.mappers.BaseMapper;
+
+import java.util.Collections;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Predicate;
+import java.util.function.Supplier;
+
+/**
+ * HITORRO-4: the single place a projection kind registers itself. {@code Type.projectionCache}
+ * resolves a kind name through this registry when the name is first asked for (see
+ * {@code ExecutionBuilderCacheMapper.apply} in {@code Type.java}), so a new kind (in this module or,
+ * as hitorro-index's {@code LuceneExecutionBuilderMapper} does for &quot;lucene&quot;, in a downstream one) is
+ * added with a single {@link #register} call and no edit to {@code Type.java}, whenever that call
+ * happens relative to {@code Type}'s class loading.
+ *
+ * &lt;p&gt;All nine of today's jsontypesystem-level kinds are pre-registered below, reusing their
+ * existing {@code ExecutorFactory}/{@code ExecutorAction} classes unchanged — this registry only
+ * changes how a plan gets built and cached (via {@link BaseProjectionFactoryMapper#apply},
+ * which picks declaration-order-vs-legacy, and the shared {@link Type#getExecBuilderCache}), not what each
+ * action does. Only &quot;index&quot; has opted into the PLAN engine so far (the {@code planFactorySupplier}
+ * below); the rest keep running their legacy factory under both engine settings until their own
+ * differential proof lands.&lt;/p&gt;
+ */
+public final class ProjectionKindRegistry {
+
+<span class="fc" id="L74">    public record Registration(String name, Supplier&lt;Predicate&lt;BaseT&gt;&gt; predicateSupplier,</span>
+                                Supplier&lt;ExecutorFactory&gt; factorySupplier, ErrorPolicy errorPolicy,
+                                Supplier&lt;ExecutorFactory&gt; planFactorySupplier) {
+    }
+
+<span class="fc" id="L79">    private static final Map&lt;String, Registration&gt; REGISTRATIONS = new ConcurrentHashMap&lt;&gt;();</span>
+<span class="fc" id="L80">    private static final Map&lt;String, PlanKind&gt; PLAN_KINDS = new ConcurrentHashMap&lt;&gt;();</span>
+
+    private ProjectionKindRegistry() {
+    }
+
+    /** Registers a kind that has not been ported to the PLAN engine yet. */
+    public static void register(String name, Supplier&lt;Predicate&lt;BaseT&gt;&gt; predicateSupplier,
+                                  Supplier&lt;ExecutorFactory&gt; factorySupplier, ErrorPolicy errorPolicy) {
+<span class="fc" id="L88">        register(name, predicateSupplier, factorySupplier, errorPolicy, null);</span>
+<span class="fc" id="L89">    }</span>
+
+    /**
+     * Registers a kind, optionally with a separate {@code planFactorySupplier} used instead of
+     * {@code factorySupplier} when {@code -Dhitorro.projection.engine=PLAN} is set — mirrors
+     * {@link BaseProjectionFactoryMapper#supportsPlanEngine()}'s per-kind opt-in so flipping the
+     * flag never silently reorders a kind that hasn't been differentially proven.
+     */
+    public static void register(String name, Supplier&lt;Predicate&lt;BaseT&gt;&gt; predicateSupplier,
+                                  Supplier&lt;ExecutorFactory&gt; factorySupplier, ErrorPolicy errorPolicy,
+                                  Supplier&lt;ExecutorFactory&gt; planFactorySupplier) {
+<span class="fc" id="L100">        REGISTRATIONS.put(name, new Registration(name, predicateSupplier, factorySupplier, errorPolicy, planFactorySupplier));</span>
+<span class="fc" id="L101">    }</span>
+
+    /**
+     * HITORRO-72: registers a kind on the PLAN engine, once, by name: group selector, action factory,
+     * error policy, walk order, default tags and required outputs. No per-kind factory or mapper
+     * class is needed; {@link ProjectionRunner} compiles it through the one {@link PlanExecutorFactory}.
+     */
+    public static void registerPlan(PlanKind kind) {
+<span class="fc" id="L109">        PLAN_KINDS.put(kind.name(), kind);</span>
+<span class="fc" id="L110">    }</span>
+
+    public static PlanKind planKind(String name) {
+<span class="fc" id="L113">        return PLAN_KINDS.get(name);</span>
+    }
+
+    public static Set&lt;String&gt; planKindNames() {
+<span class="fc" id="L117">        return Collections.unmodifiableSet(PLAN_KINDS.keySet());</span>
+    }
+
+    static PlanKind requirePlanKind(String name) {
+<span class="fc" id="L121">        PlanKind k = PLAN_KINDS.get(name);</span>
+<span class="fc bfc" id="L122" title="All 2 branches covered.">        if (k == null) {</span>
+<span class="fc" id="L123">            throw new IllegalArgumentException(&quot;No PLAN kind registered under '&quot; + name + &quot;'. Registered: &quot;</span>
+<span class="fc" id="L124">                    + PLAN_KINDS.keySet());</span>
+        }
+<span class="fc" id="L126">        return k;</span>
+    }
+
+    public static Registration get(String name) {
+<span class="fc" id="L130">        return REGISTRATIONS.get(name);</span>
+    }
+
+    public static boolean isRegistered(String name) {
+<span class="fc" id="L134">        return REGISTRATIONS.containsKey(name);</span>
+    }
+
+    /** Every kind name currently registered. */
+    public static Set&lt;String&gt; registeredNames() {
+<span class="fc" id="L139">        return Collections.unmodifiableSet(REGISTRATIONS.keySet());</span>
+    }
+
+    private static Registration requireRegistration(String kindName) {
+<span class="fc" id="L143">        Registration reg = REGISTRATIONS.get(kindName);</span>
+<span class="pc bpc" id="L144" title="1 of 2 branches missed.">        if (reg == null) {</span>
+<span class="nc" id="L145">            throw new IllegalArgumentException(</span>
+                    &quot;No projection kind registered under '&quot; + kindName + &quot;'. Registered kinds: &quot;
+<span class="nc" id="L147">                            + REGISTRATIONS.keySet());</span>
+        }
+<span class="fc" id="L149">        return reg;</span>
+    }
+
+    /**
+     * The mapper {@code Type.projectionCache} uses for a registered kind. Every call returns a new
+     * instance of the same class with the same predicate, so it and {@link #compile} share one
+     * {@link Type#getExecBuilderCache} entry for {@code name}.
+     */
+    public static BaseMapper&lt;Type, ExecutionBuilder&gt; mapperFor(String kindName) {
+<span class="fc" id="L158">        return new RegistryDrivenMapper(requireRegistration(kindName));</span>
+    }
+
+    /**
+     * Builds (or fetches, if already built for this {@link Type}) the plan for a registered kind,
+     * via the same {@link Type#getExecBuilderCache} entry that
+     * {@code Type.projectionCache.get(kindName)} resolves to.
+     */
+    public static ExecutionBuilder compile(String kindName, Type type) {
+<span class="fc" id="L167">        return Type.getExecBuilderCache(kindName, mapperFor(kindName)).get(type);</span>
+    }
+
+    private static final class RegistryDrivenMapper extends BaseProjectionFactoryMapper {
+        private final Registration reg;
+
+<span class="fc" id="L173">        RegistryDrivenMapper(Registration reg) {</span>
+<span class="fc" id="L174">            this.reg = reg;</span>
+<span class="fc" id="L175">            predicate = reg.predicateSupplier().get();</span>
+<span class="fc" id="L176">            setCacheKey(reg.name());</span>
+<span class="fc" id="L177">        }</span>
+
+        @Override
+        protected boolean supportsPlanEngine() {
+<span class="fc bfc" id="L181" title="All 2 branches covered.">            return reg.planFactorySupplier() != null;</span>
+        }
+
+        @Override
+        @SuppressWarnings(&quot;unchecked&quot;)
+        public ExecutionBuilder getFactory() {
+<span class="pc bpc" id="L187" title="1 of 2 branches missed.">            ExecutorFactory factory = usePlanEngine() ? reg.planFactorySupplier().get() : reg.factorySupplier().get();</span>
+<span class="fc" id="L188">            return new ExecutionBuilder(factory);</span>
+        }
+    }
+
+    static {
+<span class="fc" id="L193">        register(&quot;index&quot;, () -&gt; (Predicate&lt;BaseT&gt;) GroupNameFilter.indexFilter, IndexerFactory::new, ErrorPolicy.FAIL,</span>
+                PlanIndexerFactory::new);
+<span class="fc" id="L195">        register(&quot;enrich&quot;, () -&gt; (Predicate&lt;BaseT&gt;) GroupNameFilter.enrichFilter, EnrichFactory::new, ErrorPolicy.SKIP);</span>
+        // Matches RemoveExecutionBuilderMapper's own (separately tracked, pre-existing) predicate
+        // choice — see its constructor comment — not touched by this ticket's registry addition.
+<span class="pc" id="L198">        register(&quot;remove&quot;, () -&gt; (Predicate&lt;BaseT&gt;) GroupNameFilter.enrichFilter, com.hitorro.jsontypesystem.executors.RemoveFactory::new, ErrorPolicy.SKIP);</span>
+<span class="pc" id="L199">        register(&quot;redact&quot;, () -&gt; (Predicate&lt;BaseT&gt;) GroupNameFilter.redactFilter, RedactFactory::new, ErrorPolicy.FAIL_CLOSED);</span>
+<span class="pc" id="L200">        register(&quot;validate&quot;, () -&gt; (Predicate&lt;BaseT&gt;) GroupNameFilter.validateFilter, ValidateFactory::new, ErrorPolicy.SKIP);</span>
+        // HITORRO-72: FAIL, not SKIP. A digest with a field silently missing can collide with another document's.
+<span class="pc" id="L202">        register(&quot;fingerprint&quot;, () -&gt; (Predicate&lt;BaseT&gt;) GroupNameFilter.fingerprintFilter, FingerprintFactory::new, ErrorPolicy.FAIL);</span>
+<span class="pc" id="L203">        register(&quot;materialize&quot;, () -&gt; (Predicate&lt;BaseT&gt;) GroupNameFilter.materializeFilter, MaterializeFactory::new, ErrorPolicy.SKIP);</span>
+<span class="pc" id="L204">        register(&quot;i18n&quot;, () -&gt; (Predicate&lt;BaseT&gt;) GroupNameFilter.i18nFilter, I18nFactory::new, ErrorPolicy.SKIP);</span>
+<span class="pc" id="L205">        register(&quot;vectorize&quot;, () -&gt; (Predicate&lt;BaseT&gt;) GroupNameFilter.vectorizeFilter, VectorizeFactory::new, ErrorPolicy.SKIP);</span>
+    }
+
+    // HITORRO-72: every kind on the PLAN engine. Walk order is DECLARATION everywhere; fingerprint's
+    // legacy order is a HashMap function of the field-name set (FingerprintOrderProofTest), so
+    // declaration order is a deliberate, reported difference. Switching it to WalkOrder.LEGACY is
+    // a one-word change here. Remove keeps legacy's (odd) selector of groups named &quot;enrich&quot;.
+<span class="fc" id="L212">    private static final java.util.Set&lt;PlanKind.Output&gt; NONE = java.util.Set.of();</span>
+
+    @SuppressWarnings(&quot;unchecked&quot;)
+    private static Predicate&lt;BaseT&gt; sel(Predicate&lt;?&gt; p) {
+<span class="fc" id="L216">        return (Predicate&lt;BaseT&gt;) p;</span>
+    }
+
+    static {
+<span class="fc" id="L220">        registerPlan(new PlanKind(&quot;index&quot;, sel(GroupNameFilter.indexFilter), IndexPlanAction::create,</span>
+<span class="fc" id="L221">                ErrorPolicy.FAIL, WalkOrder.DECLARATION, TagSelection.ALL, java.util.Set.of(PlanKind.Output.TARGET)));</span>
+<span class="fc" id="L222">        registerPlan(new PlanKind(&quot;enrich&quot;, sel(GroupNameFilter.enrichFilter), EnrichPlanAction::create,</span>
+                ErrorPolicy.SKIP, WalkOrder.DECLARATION, TagSelection.ALL, NONE));
+<span class="fc" id="L224">        registerPlan(new PlanKind(&quot;remove&quot;, sel(GroupNameFilter.enrichFilter), RemovePlanAction::create,</span>
+<span class="fc" id="L225">                ErrorPolicy.SKIP, WalkOrder.DECLARATION, TagSelection.ALL, java.util.Set.of(PlanKind.Output.EDITOR)));</span>
+<span class="fc" id="L226">        registerPlan(new PlanKind(&quot;redact&quot;, sel(GroupNameFilter.redactFilter), RedactPlanAction::create,</span>
+<span class="fc" id="L227">                ErrorPolicy.FAIL_CLOSED, WalkOrder.DECLARATION, TagSelection.ALL, java.util.Set.of(PlanKind.Output.EDITOR),</span>
+                RedactPlanAction::finish));
+<span class="fc" id="L229">        registerPlan(new PlanKind(&quot;validate&quot;, sel(GroupNameFilter.validateFilter), ValidatePlanAction::create,</span>
+<span class="fc" id="L230">                ErrorPolicy.SKIP, WalkOrder.DECLARATION, TagSelection.ALL, java.util.Set.of(PlanKind.Output.VIOLATIONS)));</span>
+<span class="fc" id="L231">        registerPlan(new PlanKind(&quot;fingerprint&quot;, sel(GroupNameFilter.fingerprintFilter), FingerprintPlanAction::create,</span>
+<span class="fc" id="L232">                ErrorPolicy.FAIL, WalkOrder.DECLARATION, TagSelection.ALL, java.util.Set.of(PlanKind.Output.FINGERPRINT)));</span>
+<span class="fc" id="L233">        registerPlan(new PlanKind(&quot;materialize&quot;, sel(GroupNameFilter.materializeFilter), MaterializePlanAction::create,</span>
+                ErrorPolicy.SKIP, WalkOrder.DECLARATION, TagSelection.ALL,
+<span class="fc" id="L235">                java.util.Set.of(PlanKind.Output.TARGET, PlanKind.Output.DOCUMENT_STORE)));</span>
+<span class="fc" id="L236">        registerPlan(new PlanKind(&quot;i18n&quot;, sel(GroupNameFilter.i18nFilter), I18nPlanAction::create,</span>
+<span class="fc" id="L237">                ErrorPolicy.SKIP, WalkOrder.DECLARATION, TagSelection.ALL, java.util.Set.of(PlanKind.Output.TARGET)));</span>
+<span class="fc" id="L238">        registerPlan(new PlanKind(&quot;vectorize&quot;, sel(GroupNameFilter.vectorizeFilter), VectorizePlanAction::create,</span>
+                ErrorPolicy.SKIP, WalkOrder.DECLARATION, TagSelection.ALL,
+<span class="fc" id="L240">                java.util.Set.of(PlanKind.Output.TARGET, PlanKind.Output.EMBEDDING_PROVIDER)));</span>
+<span class="fc" id="L241">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

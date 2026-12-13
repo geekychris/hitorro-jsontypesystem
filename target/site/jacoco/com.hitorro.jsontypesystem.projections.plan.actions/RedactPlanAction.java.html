@@ -1,0 +1,161 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>RedactPlanAction.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">hitorro-jsontypesystem</a> &gt; <a href="index.source.html" class="el_package">com.hitorro.jsontypesystem.projections.plan.actions</a> &gt; <span class="el_source">RedactPlanAction.java</span></div><h1>RedactPlanAction.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2006-2026 Chris Collins
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the &quot;Software&quot;), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all
+ * copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED &quot;AS IS&quot;, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
+ */
+package com.hitorro.jsontypesystem.projections.plan.actions;
+
+import com.hitorro.jsontypesystem.Field;
+import com.hitorro.jsontypesystem.Group;
+import com.hitorro.jsontypesystem.executors.RedactAction.RedactionFailedException;
+import com.hitorro.jsontypesystem.projections.plan.PlanAction;
+import com.hitorro.jsontypesystem.projections.plan.PlanProjectionContext;
+import com.hitorro.util.json.JsonMappers;
+import com.hitorro.util.json.keys.propaccess.Propaccess;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.JsonNodeFactory;
+
+import javax.crypto.Mac;
+import javax.crypto.SecretKey;
+import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
+import java.security.MessageDigest;
+import java.util.ArrayList;
+import java.util.HexFormat;
+import java.util.List;
+
+/**
+ * Redact in place, fail closed, in two phases so a failure can never leave a mix of raw and redacted
+ * values: during the walk each selected path is recorded and its replacement computed (on copies,
+ * nothing written); after the walk {@link #finish} applies every replacement. If anything failed,
+ * in any mode, every selected path is overwritten with {@code &quot;***&quot;} and
+ * {@link RedactionFailedException} is thrown. Replacements are computed from the original values
+ * (legacy computed a parent's hash after its children had been redacted).
+ */
+public final class RedactPlanAction implements PlanAction {
+
+    public static final String KIND = &quot;redact&quot;;
+    private static final String MASK = &quot;***&quot;;
+
+    private final String mode;
+
+<span class="fc" id="L58">    private RedactPlanAction(String mode) {</span>
+<span class="fc" id="L59">        this.mode = mode;</span>
+<span class="fc" id="L60">    }</span>
+
+    public static PlanAction create(Field field, Group group, Propaccess path) {
+<span class="pc bpc" id="L63" title="1 of 2 branches missed.">        String method = group == null ? null : group.getMethod();</span>
+<span class="pc bpc" id="L64" title="2 of 4 branches missed.">        return new RedactPlanAction(method == null || method.isEmpty() ? &quot;mask&quot; : method);</span>
+    }
+
+    /** Per-walk queue of selected paths and their computed replacements. */
+<span class="fc" id="L68">    static final class Pending {</span>
+<span class="fc" id="L69">        final List&lt;String&gt; paths = new ArrayList&lt;&gt;();</span>
+<span class="fc" id="L70">        final List&lt;JsonNode&gt; replacements = new ArrayList&lt;&gt;();</span>
+    }
+
+    @Override
+    public void apply(PlanProjectionContext pc, Propaccess path, boolean isMulti, String lang) throws Exception {
+<span class="fc" id="L75">        Pending pending = pc.state(Pending.class, Pending::new);</span>
+<span class="fc" id="L76">        String where = path.toString();</span>
+        JsonNode val;
+        try {
+<span class="fc" id="L79">            val = pc.read(path);</span>
+<span class="fc" id="L80">        } catch (RuntimeException e) {</span>
+            // Cannot tell whether a value is there: treat the path as selected so it gets scrubbed.
+<span class="fc" id="L82">            pending.paths.add(where);</span>
+<span class="fc" id="L83">            pending.replacements.add(null);</span>
+<span class="fc" id="L84">            throw e;</span>
+<span class="fc" id="L85">        }</span>
+<span class="fc bfc" id="L86" title="All 4 branches covered.">        if (val == null || val.isNull()) {</span>
+<span class="fc" id="L87">            return;</span>
+        }
+<span class="fc" id="L89">        pending.paths.add(where);</span>
+<span class="fc" id="L90">        int slot = pending.replacements.size();</span>
+<span class="fc" id="L91">        pending.replacements.add(null);</span>
+<span class="fc" id="L92">        String json = JsonMappers.json().writeValueAsString(val);</span>
+<span class="fc bfc" id="L93" title="All 4 branches covered.">        JsonNode replacement = switch (mode) {</span>
+<span class="fc" id="L94">            case &quot;hash&quot; -&gt; JsonNodeFactory.instance.stringNode(sha256Hex(json));</span>
+<span class="fc" id="L95">            case &quot;hmac&quot; -&gt; JsonNodeFactory.instance.stringNode(hmacSha256Hex(json, pc.outputs().redactionKey()));</span>
+<span class="fc" id="L96">            case &quot;null&quot; -&gt; JsonNodeFactory.instance.nullNode();</span>
+<span class="fc" id="L97">            default -&gt; JsonNodeFactory.instance.stringNode(MASK);</span>
+        };
+<span class="fc" id="L99">        pending.replacements.set(slot, replacement);</span>
+<span class="fc" id="L100">    }</span>
+
+    /** Phase two; registered as the kind's finisher. */
+    public static void finish(PlanProjectionContext pc, Boolean walkFailed) {
+<span class="fc" id="L104">        Pending pending = pc.stateOrNull(Pending.class);</span>
+<span class="pc bpc" id="L105" title="1 of 2 branches missed.">        if (pending == null) {</span>
+<span class="nc" id="L106">            return;</span>
+        }
+<span class="pc bpc" id="L108" title="1 of 4 branches missed.">        boolean failed = walkFailed || pc.failedClosed(KIND);</span>
+<span class="fc" id="L109">        Throwable cause = null;</span>
+<span class="fc bfc" id="L110" title="All 2 branches covered.">        if (!failed) {</span>
+            try {
+<span class="fc bfc" id="L112" title="All 2 branches covered.">                for (int i = 0; i &lt; pending.paths.size(); i++) {</span>
+<span class="fc" id="L113">                    pc.editSet(pending.paths.get(i), pending.replacements.get(i));</span>
+                }
+<span class="fc" id="L115">            } catch (RuntimeException e) {</span>
+<span class="fc" id="L116">                failed = true;</span>
+<span class="fc" id="L117">                cause = e;</span>
+<span class="fc" id="L118">            }</span>
+        }
+<span class="fc bfc" id="L120" title="All 2 branches covered.">        if (!failed) {</span>
+<span class="fc" id="L121">            return;</span>
+        }
+<span class="fc" id="L123">        int unscrubbed = 0;</span>
+<span class="fc" id="L124">        JsonNode mask = JsonNodeFactory.instance.stringNode(MASK);</span>
+<span class="fc bfc" id="L125" title="All 2 branches covered.">        for (String p : pending.paths) {</span>
+            try {
+<span class="fc" id="L127">                pc.editSet(p, mask);</span>
+<span class="nc" id="L128">            } catch (RuntimeException e) {</span>
+<span class="nc" id="L129">                unscrubbed++;</span>
+<span class="nc bnc" id="L130" title="All 2 branches missed.">                if (cause == null) {</span>
+<span class="nc" id="L131">                    cause = e;</span>
+                }
+<span class="fc" id="L133">            }</span>
+<span class="fc" id="L134">        }</span>
+<span class="fc" id="L135">        pc.result().fail(KIND, &quot;&quot;, &quot;redaction failed; &quot; + pending.paths.size() + &quot; selected path(s) overwritten with &quot;</span>
+<span class="pc bpc" id="L136" title="1 of 2 branches missed.">                + MASK + (unscrubbed &gt; 0 ? &quot;, &quot; + unscrubbed + &quot; could NOT be overwritten&quot; : &quot;&quot;));</span>
+<span class="fc" id="L137">        throw new RedactionFailedException(&quot;Redaction failed; selected fields were masked instead&quot;, cause);</span>
+    }
+
+    private static String sha256Hex(String s) {
+        try {
+<span class="fc" id="L142">            return HexFormat.of().formatHex(MessageDigest.getInstance(&quot;SHA-256&quot;).digest(s.getBytes(StandardCharsets.UTF_8)));</span>
+<span class="nc" id="L143">        } catch (GeneralSecurityException e) {</span>
+<span class="nc" id="L144">            throw new RedactionFailedException(&quot;SHA-256 unavailable&quot;, e);</span>
+        }
+    }
+
+    private static String hmacSha256Hex(String s, SecretKey key) {
+<span class="fc bfc" id="L149" title="All 2 branches covered.">        if (key == null) {</span>
+<span class="fc" id="L150">            throw new RedactionFailedException(&quot;hmac redaction mode requires a SecretKey (PlanOutputs.redactionKey)&quot;);</span>
+        }
+        try {
+<span class="fc" id="L153">            Mac mac = Mac.getInstance(&quot;HmacSHA256&quot;);</span>
+<span class="fc" id="L154">            mac.init(key);</span>
+<span class="fc" id="L155">            return HexFormat.of().formatHex(mac.doFinal(s.getBytes(StandardCharsets.UTF_8)));</span>
+<span class="nc" id="L156">        } catch (GeneralSecurityException e) {</span>
+<span class="nc" id="L157">            throw new RedactionFailedException(&quot;HMAC-SHA-256 failed&quot;, e);</span>
+        }
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

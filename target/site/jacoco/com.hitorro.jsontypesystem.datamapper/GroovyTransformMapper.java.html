@@ -1,0 +1,128 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>GroovyTransformMapper.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">hitorro-jsontypesystem</a> &gt; <a href="index.source.html" class="el_package">com.hitorro.jsontypesystem.datamapper</a> &gt; <span class="el_source">GroovyTransformMapper.java</span></div><h1>GroovyTransformMapper.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2006-2025 Chris Collins
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the &quot;Software&quot;), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all
+ * copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED &quot;AS IS&quot;, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
+ */
+package com.hitorro.jsontypesystem.datamapper;
+
+import com.hitorro.jsontypesystem.JVS;
+import com.hitorro.util.core.Log;
+import com.hitorro.util.core.iterator.mappers.BaseMapper;
+import groovy.lang.GroovyShell;
+import groovy.lang.Script;
+import org.codehaus.groovy.control.CompilerConfiguration;
+
+import java.io.File;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.util.concurrent.atomic.AtomicInteger;
+
+/**
+ * A Mapper&amp;lt;JVS, JVS&amp;gt; that transforms documents using a Groovy DSL script.
+ * Implements the HiTorro Mapper interface so it can be used with MappingIterator,
+ * NestingIterator, and the standard pipeline infrastructure.
+ *
+ * &lt;h3&gt;Usage&lt;/h3&gt;
+ * &lt;pre&gt;
+ * // From a script file
+ * GroovyTransformMapper mapper = GroovyTransformMapper.fromFile(
+ *     new File(&quot;config/transforms/enrich_person.groovy&quot;),
+ *     new File(&quot;config/generators&quot;)
+ * );
+ *
+ * // In a pipeline
+ * Iterator&amp;lt;JVS&amp;gt; source = new MappingIterator&amp;lt;&amp;gt;(jsonIter, Json2JVSMapper.me);
+ * Iterator&amp;lt;JVS&amp;gt; transformed = new MappingIterator&amp;lt;&amp;gt;(source, mapper);
+ * &lt;/pre&gt;
+ */
+public class GroovyTransformMapper extends BaseMapper&lt;JVS, JVS&gt; {
+
+	private final Script compiledScript;
+	private final DataGenerators generators;
+<span class="fc" id="L58">	private final AtomicInteger counter = new AtomicInteger(0);</span>
+	private AIOperations aiOperations;
+	private EnrichOperations enrichOperations;
+
+<span class="fc" id="L62">	public GroovyTransformMapper(Script compiledScript, DataGenerators generators) {</span>
+<span class="fc" id="L63">		this.compiledScript = compiledScript;</span>
+<span class="fc" id="L64">		this.generators = generators;</span>
+<span class="fc" id="L65">	}</span>
+
+	public GroovyTransformMapper withAI(AIOperations ai) {
+<span class="nc" id="L68">		this.aiOperations = ai;</span>
+<span class="nc" id="L69">		return this;</span>
+	}
+
+	public GroovyTransformMapper withEnrich(EnrichOperations enrich) {
+<span class="nc" id="L73">		this.enrichOperations = enrich;</span>
+<span class="nc" id="L74">		return this;</span>
+	}
+
+	public static GroovyTransformMapper fromFile(File scriptFile, File generatorsDir) throws IOException {
+<span class="nc" id="L78">		String scriptText = new String(Files.readAllBytes(scriptFile.toPath()));</span>
+<span class="nc" id="L79">		return fromString(scriptText, generatorsDir);</span>
+	}
+
+	public static GroovyTransformMapper fromString(String scriptText, File generatorsDir) {
+<span class="nc" id="L83">		DataGenerators gen = new DataGenerators(generatorsDir);</span>
+<span class="nc" id="L84">		CompilerConfiguration config = new CompilerConfiguration();</span>
+<span class="nc" id="L85">		config.setScriptBaseClass(TransformDSL.class.getName());</span>
+
+<span class="nc" id="L87">		GroovyShell shell = new GroovyShell(</span>
+<span class="nc" id="L88">				GroovyTransformMapper.class.getClassLoader(), config);</span>
+<span class="nc" id="L89">		Script script = shell.parse(scriptText);</span>
+
+<span class="nc" id="L91">		return new GroovyTransformMapper(script, gen);</span>
+	}
+
+	public static GroovyTransformMapper fromString(String scriptText, DataGenerators gen) {
+<span class="fc" id="L95">		CompilerConfiguration config = new CompilerConfiguration();</span>
+<span class="fc" id="L96">		config.setScriptBaseClass(TransformDSL.class.getName());</span>
+
+<span class="fc" id="L98">		GroovyShell shell = new GroovyShell(</span>
+<span class="fc" id="L99">				GroovyTransformMapper.class.getClassLoader(), config);</span>
+<span class="fc" id="L100">		Script script = shell.parse(scriptText);</span>
+
+<span class="fc" id="L102">		return new GroovyTransformMapper(script, gen);</span>
+	}
+
+	@Override
+	public JVS apply(JVS input) {
+<span class="fc" id="L107">		MappingContext ctx = new MappingContext(input, generators, aiOperations, enrichOperations, counter.getAndIncrement());</span>
+		try {
+<span class="fc" id="L109">			TransformDSL dsl = (TransformDSL) compiledScript;</span>
+<span class="fc" id="L110">			dsl.setContext(ctx);</span>
+<span class="fc" id="L111">			dsl.run();</span>
+<span class="fc" id="L112">			return ctx.target;</span>
+<span class="fc" id="L113">		} catch (Exception e) {</span>
+<span class="fc" id="L114">			Log.util.error(&quot;Transform script failed on doc %d: %s — %s&quot;, ctx.docIndex, e.getClass().getSimpleName(), e.getMessage());</span>
+<span class="fc" id="L115">			return null;</span>
+		}
+	}
+
+	@Override
+	public boolean isThreadSafe() {
+<span class="nc" id="L121">		return false; // Groovy Script is not thread-safe</span>
+	}
+
+	public DataGenerators getGenerators() {
+<span class="nc" id="L125">		return generators;</span>
+	}
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

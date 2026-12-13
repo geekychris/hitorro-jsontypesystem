@@ -1,0 +1,317 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>TypeConfigIntegrityChecker.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">hitorro-jsontypesystem</a> &gt; <a href="index.source.html" class="el_package">com.hitorro.jsontypesystem.schema</a> &gt; <span class="el_source">TypeConfigIntegrityChecker.java</span></div><h1>TypeConfigIntegrityChecker.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2006-2025 Chris Collins
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the &quot;Software&quot;), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all
+ * copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED &quot;AS IS&quot;, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
+ */
+package com.hitorro.jsontypesystem.schema;
+
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
+
+import java.util.ArrayList;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import com.hitorro.util.json.JsonValues;
+
+/**
+ * Deep structural comparison of two native type JSON configs.
+ * Compares all type-system-meaningful properties: name, super, primitivetype,
+ * fields (name, type, vector, i18n, dynamic, groups), indexseeker, fetchlang.
+ *
+ * Returns a list of difference descriptions. An empty list means the configs
+ * are structurally equivalent for the type system's purposes.
+ */
+<span class="fc" id="L43">public class TypeConfigIntegrityChecker {</span>
+
+	/**
+	 * Compare two native type JSON configs and return all differences.
+	 *
+	 * @param expected the &quot;known good&quot; config (e.g. from native JSON files)
+	 * @param actual   the config to verify (e.g. from schema conversion)
+	 * @return list of differences; empty if structurally equivalent
+	 */
+	public List&lt;String&gt; compare(JsonNode expected, JsonNode actual) {
+<span class="fc" id="L53">		List&lt;String&gt; diffs = new ArrayList&lt;&gt;();</span>
+<span class="fc" id="L54">		compareAt(&quot;&quot;, expected, actual, diffs);</span>
+<span class="fc" id="L55">		return diffs;</span>
+	}
+
+	/**
+	 * Compare and return a formatted report string.
+	 */
+	public String report(JsonNode expected, JsonNode actual) {
+<span class="fc" id="L62">		List&lt;String&gt; diffs = compare(expected, actual);</span>
+<span class="fc bfc" id="L63" title="All 2 branches covered.">		if (diffs.isEmpty()) {</span>
+<span class="fc" id="L64">			return &quot;OK — configs are structurally equivalent&quot;;</span>
+		}
+<span class="fc" id="L66">		StringBuilder sb = new StringBuilder();</span>
+<span class="fc" id="L67">		sb.append(diffs.size()).append(&quot; difference(s):\n&quot;);</span>
+<span class="fc bfc" id="L68" title="All 2 branches covered.">		for (String d : diffs) {</span>
+<span class="fc" id="L69">			sb.append(&quot;  - &quot;).append(d).append(&quot;\n&quot;);</span>
+<span class="fc" id="L70">		}</span>
+<span class="fc" id="L71">		return sb.toString();</span>
+	}
+
+	private void compareAt(String path, JsonNode expected, JsonNode actual, List&lt;String&gt; diffs) {
+<span class="pc bpc" id="L75" title="3 of 4 branches missed.">		if (expected == null &amp;&amp; actual == null) {</span>
+<span class="nc" id="L76">			return;</span>
+		}
+<span class="pc bpc" id="L78" title="1 of 2 branches missed.">		if (expected == null) {</span>
+<span class="nc" id="L79">			diffs.add(path + &quot;: expected null, got &quot; + summarize(actual));</span>
+<span class="nc" id="L80">			return;</span>
+		}
+<span class="pc bpc" id="L82" title="1 of 2 branches missed.">		if (actual == null) {</span>
+<span class="nc" id="L83">			diffs.add(path + &quot;: expected &quot; + summarize(expected) + &quot;, got null&quot;);</span>
+<span class="nc" id="L84">			return;</span>
+		}
+
+		// Root-level scalar properties
+<span class="pc bpc" id="L88" title="1 of 2 branches missed.">		if (path.isEmpty()) {</span>
+<span class="fc" id="L89">			compareRootProperties(expected, actual, diffs);</span>
+<span class="fc" id="L90">			compareFields(expected, actual, diffs);</span>
+<span class="fc" id="L91">			return;</span>
+		}
+
+		// Generic node comparison
+<span class="nc bnc" id="L95" title="All 4 branches missed.">		if (expected.isObject() &amp;&amp; actual.isObject()) {</span>
+<span class="nc" id="L96">			compareObjects(path, (ObjectNode) expected, (ObjectNode) actual, diffs);</span>
+<span class="nc bnc" id="L97" title="All 4 branches missed.">		} else if (expected.isArray() &amp;&amp; actual.isArray()) {</span>
+<span class="nc" id="L98">			compareArrays(path, (ArrayNode) expected, (ArrayNode) actual, diffs);</span>
+<span class="nc bnc" id="L99" title="All 2 branches missed.">		} else if (!nodesEqual(expected, actual)) {</span>
+<span class="nc" id="L100">			diffs.add(path + &quot;: &quot; + summarize(expected) + &quot; != &quot; + summarize(actual));</span>
+		}
+<span class="nc" id="L102">	}</span>
+
+	private void compareRootProperties(JsonNode expected, JsonNode actual, List&lt;String&gt; diffs) {
+<span class="fc" id="L105">		compareScalar(&quot;name&quot;, expected, actual, diffs);</span>
+<span class="fc" id="L106">		compareScalar(&quot;primitivetype&quot;, expected, actual, diffs);</span>
+<span class="fc" id="L107">		compareScalar(&quot;super&quot;, expected, actual, diffs);</span>
+
+		// indexseeker
+<span class="fc" id="L110">		compareNode(&quot;indexseeker&quot;, expected.get(&quot;indexseeker&quot;), actual.get(&quot;indexseeker&quot;), diffs);</span>
+
+		// fetchlang
+<span class="pc bpc" id="L113" title="1 of 4 branches missed.">		boolean expFetch = expected.has(&quot;fetchlang&quot;) &amp;&amp; JsonValues.asBoolean(expected.get(&quot;fetchlang&quot;));</span>
+<span class="pc bpc" id="L114" title="1 of 4 branches missed.">		boolean actFetch = actual.has(&quot;fetchlang&quot;) &amp;&amp; JsonValues.asBoolean(actual.get(&quot;fetchlang&quot;));</span>
+<span class="pc bpc" id="L115" title="1 of 2 branches missed.">		if (expFetch != actFetch) {</span>
+<span class="nc" id="L116">			diffs.add(&quot;fetchlang: &quot; + expFetch + &quot; != &quot; + actFetch);</span>
+		}
+<span class="fc" id="L118">	}</span>
+
+	private void compareFields(JsonNode expected, JsonNode actual, List&lt;String&gt; diffs) {
+<span class="fc" id="L121">		JsonNode expFields = expected.get(&quot;fields&quot;);</span>
+<span class="fc" id="L122">		JsonNode actFields = actual.get(&quot;fields&quot;);</span>
+
+<span class="pc bpc" id="L124" title="1 of 4 branches missed.">		if (expFields == null &amp;&amp; actFields == null) {</span>
+<span class="fc" id="L125">			return;</span>
+		}
+<span class="pc bpc" id="L127" title="1 of 2 branches missed.">		if (expFields == null) {</span>
+<span class="nc bnc" id="L128" title="All 4 branches missed.">			if (actFields != null &amp;&amp; actFields.size() &gt; 0) {</span>
+<span class="nc" id="L129">				diffs.add(&quot;fields: expected none, got &quot; + actFields.size());</span>
+			}
+<span class="nc" id="L131">			return;</span>
+		}
+<span class="pc bpc" id="L133" title="1 of 2 branches missed.">		if (actFields == null) {</span>
+<span class="nc" id="L134">			diffs.add(&quot;fields: expected &quot; + expFields.size() + &quot;, got none&quot;);</span>
+<span class="nc" id="L135">			return;</span>
+		}
+
+		// Index both field arrays by name for order-independent comparison
+<span class="fc" id="L139">		Map&lt;String, JsonNode&gt; expByName = indexFieldsByName(expFields);</span>
+<span class="fc" id="L140">		Map&lt;String, JsonNode&gt; actByName = indexFieldsByName(actFields);</span>
+
+		// Check for missing/extra fields
+<span class="fc bfc" id="L143" title="All 2 branches covered.">		for (String name : expByName.keySet()) {</span>
+<span class="fc bfc" id="L144" title="All 2 branches covered.">			if (!actByName.containsKey(name)) {</span>
+<span class="fc" id="L145">				diffs.add(&quot;fields.&quot; + name + &quot;: missing in actual&quot;);</span>
+			}
+<span class="fc" id="L147">		}</span>
+<span class="fc bfc" id="L148" title="All 2 branches covered.">		for (String name : actByName.keySet()) {</span>
+<span class="pc bpc" id="L149" title="1 of 2 branches missed.">			if (!expByName.containsKey(name)) {</span>
+<span class="nc" id="L150">				diffs.add(&quot;fields.&quot; + name + &quot;: unexpected in actual&quot;);</span>
+			}
+<span class="fc" id="L152">		}</span>
+
+		// Deep-compare matching fields
+<span class="fc bfc" id="L155" title="All 2 branches covered.">		for (Map.Entry&lt;String, JsonNode&gt; entry : expByName.entrySet()) {</span>
+<span class="fc" id="L156">			String name = entry.getKey();</span>
+<span class="fc" id="L157">			JsonNode expField = entry.getValue();</span>
+<span class="fc" id="L158">			JsonNode actField = actByName.get(name);</span>
+<span class="fc bfc" id="L159" title="All 2 branches covered.">			if (actField == null) {</span>
+<span class="fc" id="L160">				continue; // already reported</span>
+			}
+<span class="fc" id="L162">			compareField(&quot;fields.&quot; + name, expField, actField, diffs);</span>
+<span class="fc" id="L163">		}</span>
+<span class="fc" id="L164">	}</span>
+
+	private void compareField(String path, JsonNode expected, JsonNode actual, List&lt;String&gt; diffs) {
+		// type — normalize names since native configs mix &quot;mlselem&quot; and &quot;core_mlselem&quot;
+<span class="pc bpc" id="L168" title="1 of 2 branches missed.">		String expType = normalizeTypeName(expected.has(&quot;type&quot;) ? JsonValues.asText(expected.get(&quot;type&quot;)) : null);</span>
+<span class="pc bpc" id="L169" title="1 of 2 branches missed.">		String actType = normalizeTypeName(actual.has(&quot;type&quot;) ? JsonValues.asText(actual.get(&quot;type&quot;)) : null);</span>
+<span class="pc bpc" id="L170" title="1 of 4 branches missed.">		if (expType != null &amp;&amp; !expType.equals(actType)) {</span>
+<span class="fc" id="L171">			diffs.add(path + &quot;.type: &quot; + expType + &quot; != &quot; + actType);</span>
+		}
+
+		// vector
+<span class="pc bpc" id="L175" title="1 of 4 branches missed.">		boolean expVec = expected.has(&quot;vector&quot;) &amp;&amp; JsonValues.asBoolean(expected.get(&quot;vector&quot;));</span>
+<span class="pc bpc" id="L176" title="1 of 4 branches missed.">		boolean actVec = actual.has(&quot;vector&quot;) &amp;&amp; JsonValues.asBoolean(actual.get(&quot;vector&quot;));</span>
+<span class="pc bpc" id="L177" title="1 of 2 branches missed.">		if (expVec != actVec) {</span>
+<span class="nc" id="L178">			diffs.add(path + &quot;.vector: &quot; + expVec + &quot; != &quot; + actVec);</span>
+		}
+
+		// i18n
+<span class="pc bpc" id="L182" title="1 of 4 branches missed.">		boolean expI18n = expected.has(&quot;i18n&quot;) &amp;&amp; JsonValues.asBoolean(expected.get(&quot;i18n&quot;));</span>
+<span class="pc bpc" id="L183" title="1 of 4 branches missed.">		boolean actI18n = actual.has(&quot;i18n&quot;) &amp;&amp; JsonValues.asBoolean(actual.get(&quot;i18n&quot;));</span>
+<span class="pc bpc" id="L184" title="1 of 2 branches missed.">		if (expI18n != actI18n) {</span>
+<span class="nc" id="L185">			diffs.add(path + &quot;.i18n: &quot; + expI18n + &quot; != &quot; + actI18n);</span>
+		}
+
+		// dynamic — compare the full object tree
+<span class="fc" id="L189">		compareNode(path + &quot;.dynamic&quot;, expected.get(&quot;dynamic&quot;), actual.get(&quot;dynamic&quot;), diffs);</span>
+
+		// groups — treat empty array as equivalent to null/missing
+<span class="fc" id="L192">		compareGroups(path + &quot;.groups&quot;, expected.get(&quot;groups&quot;), actual.get(&quot;groups&quot;), diffs);</span>
+<span class="fc" id="L193">	}</span>
+
+	/**
+	 * Normalize a type name by stripping common prefixes so that
+	 * &quot;core_string&quot; and &quot;string&quot;, &quot;core_mlselem&quot; and &quot;mlselem&quot; compare equal.
+	 */
+	private String normalizeTypeName(String name) {
+<span class="pc bpc" id="L200" title="1 of 2 branches missed.">		if (name == null) return null;</span>
+<span class="fc bfc" id="L201" title="All 2 branches covered.">		if (name.startsWith(&quot;core_&quot;)) return name.substring(5);</span>
+<span class="pc bpc" id="L202" title="1 of 2 branches missed.">		if (name.startsWith(&quot;demo_&quot;)) return name.substring(5);</span>
+<span class="fc" id="L203">		return name;</span>
+	}
+
+	/**
+	 * Compare groups arrays, treating empty array as equivalent to null.
+	 */
+	private void compareGroups(String path, JsonNode expected, JsonNode actual, List&lt;String&gt; diffs) {
+<span class="pc bpc" id="L210" title="2 of 8 branches missed.">		boolean expEmpty = expected == null || expected.isNull() || (expected.isArray() &amp;&amp; expected.size() == 0);</span>
+<span class="pc bpc" id="L211" title="3 of 8 branches missed.">		boolean actEmpty = actual == null || actual.isNull() || (actual.isArray() &amp;&amp; actual.size() == 0);</span>
+<span class="pc bpc" id="L212" title="1 of 4 branches missed.">		if (expEmpty &amp;&amp; actEmpty) return;</span>
+<span class="pc bpc" id="L213" title="1 of 2 branches missed.">		if (expEmpty != actEmpty) {</span>
+<span class="nc" id="L214">			diffs.add(path + &quot;: &quot; + summarize(expected) + &quot; != &quot; + summarize(actual));</span>
+<span class="nc" id="L215">			return;</span>
+		}
+<span class="fc" id="L217">		compareNode(path, expected, actual, diffs);</span>
+<span class="fc" id="L218">	}</span>
+
+	private void compareScalar(String key, JsonNode expected, JsonNode actual, List&lt;String&gt; diffs) {
+<span class="fc" id="L221">		compareScalar(key, expected, actual, key, diffs);</span>
+<span class="fc" id="L222">	}</span>
+
+	private void compareScalar(String path, JsonNode expected, JsonNode actual, String key, List&lt;String&gt; diffs) {
+<span class="fc bfc" id="L225" title="All 2 branches covered.">		String expVal = expected.has(key) ? JsonValues.asText(expected.get(key)) : null;</span>
+<span class="fc bfc" id="L226" title="All 2 branches covered.">		String actVal = actual.has(key) ? JsonValues.asText(actual.get(key)) : null;</span>
+
+		// Treat &quot;null&quot; text as null
+<span class="fc bfc" id="L229" title="All 2 branches covered.">		if (&quot;null&quot;.equals(expVal)) expVal = null;</span>
+<span class="pc bpc" id="L230" title="1 of 2 branches missed.">		if (&quot;null&quot;.equals(actVal)) actVal = null;</span>
+
+<span class="pc bpc" id="L232" title="1 of 4 branches missed.">		if (expVal == null &amp;&amp; actVal == null) return;</span>
+<span class="pc bpc" id="L233" title="1 of 4 branches missed.">		if (expVal == null || !expVal.equals(actVal)) {</span>
+<span class="fc" id="L234">			diffs.add(path + &quot;: &quot; + expVal + &quot; != &quot; + actVal);</span>
+		}
+<span class="fc" id="L236">	}</span>
+
+	private void compareNode(String path, JsonNode expected, JsonNode actual, List&lt;String&gt; diffs) {
+<span class="pc bpc" id="L239" title="1 of 4 branches missed.">		if (expected == null &amp;&amp; actual == null) return;</span>
+<span class="pc bpc" id="L240" title="2 of 4 branches missed.">		if (expected == null || expected.isNull()) {</span>
+<span class="nc bnc" id="L241" title="All 4 branches missed.">			if (actual != null &amp;&amp; !actual.isNull()) {</span>
+<span class="nc" id="L242">				diffs.add(path + &quot;: expected null, got &quot; + summarize(actual));</span>
+			}
+<span class="nc" id="L244">			return;</span>
+		}
+<span class="pc bpc" id="L246" title="2 of 4 branches missed.">		if (actual == null || actual.isNull()) {</span>
+<span class="nc" id="L247">			diffs.add(path + &quot;: expected &quot; + summarize(expected) + &quot;, got null&quot;);</span>
+<span class="nc" id="L248">			return;</span>
+		}
+<span class="pc bpc" id="L250" title="1 of 4 branches missed.">		if (expected.isObject() &amp;&amp; actual.isObject()) {</span>
+<span class="fc" id="L251">			compareObjects(path, (ObjectNode) expected, (ObjectNode) actual, diffs);</span>
+<span class="pc bpc" id="L252" title="1 of 4 branches missed.">		} else if (expected.isArray() &amp;&amp; actual.isArray()) {</span>
+<span class="fc" id="L253">			compareArrays(path, (ArrayNode) expected, (ArrayNode) actual, diffs);</span>
+<span class="fc bfc" id="L254" title="All 2 branches covered.">		} else if (!nodesEqual(expected, actual)) {</span>
+<span class="fc" id="L255">			diffs.add(path + &quot;: &quot; + summarize(expected) + &quot; != &quot; + summarize(actual));</span>
+		}
+<span class="fc" id="L257">	}</span>
+
+	private void compareObjects(String path, ObjectNode expected, ObjectNode actual, List&lt;String&gt; diffs) {
+<span class="fc" id="L260">		Iterator&lt;Map.Entry&lt;String, JsonNode&gt;&gt; iter = expected.properties().iterator();</span>
+<span class="fc bfc" id="L261" title="All 2 branches covered.">		while (iter.hasNext()) {</span>
+<span class="fc" id="L262">			Map.Entry&lt;String, JsonNode&gt; e = iter.next();</span>
+<span class="pc bpc" id="L263" title="1 of 2 branches missed.">			String childPath = path.isEmpty() ? e.getKey() : path + &quot;.&quot; + e.getKey();</span>
+<span class="pc bpc" id="L264" title="1 of 2 branches missed.">			if (!actual.has(e.getKey())) {</span>
+<span class="nc" id="L265">				diffs.add(childPath + &quot;: missing in actual&quot;);</span>
+			} else {
+<span class="fc" id="L267">				compareNode(childPath, e.getValue(), actual.get(e.getKey()), diffs);</span>
+			}
+<span class="fc" id="L269">		}</span>
+<span class="fc" id="L270">		Iterator&lt;String&gt; actKeys = actual.propertyNames().iterator();</span>
+<span class="fc bfc" id="L271" title="All 2 branches covered.">		while (actKeys.hasNext()) {</span>
+<span class="fc" id="L272">			String key = actKeys.next();</span>
+<span class="pc bpc" id="L273" title="1 of 2 branches missed.">			if (!expected.has(key)) {</span>
+<span class="nc bnc" id="L274" title="All 2 branches missed.">				String childPath = path.isEmpty() ? key : path + &quot;.&quot; + key;</span>
+<span class="nc" id="L275">				diffs.add(childPath + &quot;: unexpected in actual&quot;);</span>
+			}
+<span class="fc" id="L277">		}</span>
+<span class="fc" id="L278">	}</span>
+
+	private void compareArrays(String path, ArrayNode expected, ArrayNode actual, List&lt;String&gt; diffs) {
+<span class="pc bpc" id="L281" title="1 of 2 branches missed.">		if (expected.size() != actual.size()) {</span>
+<span class="nc" id="L282">			diffs.add(path + &quot;: array size &quot; + expected.size() + &quot; != &quot; + actual.size());</span>
+<span class="nc" id="L283">			return;</span>
+		}
+<span class="fc bfc" id="L285" title="All 2 branches covered.">		for (int i = 0; i &lt; expected.size(); i++) {</span>
+<span class="fc" id="L286">			compareNode(path + &quot;[&quot; + i + &quot;]&quot;, expected.get(i), actual.get(i), diffs);</span>
+		}
+<span class="fc" id="L288">	}</span>
+
+	private boolean nodesEqual(JsonNode a, JsonNode b) {
+<span class="pc bpc" id="L291" title="3 of 4 branches missed.">		if (a == null &amp;&amp; b == null) return true;</span>
+<span class="pc bpc" id="L292" title="2 of 4 branches missed.">		if (a == null || b == null) return false;</span>
+<span class="fc" id="L293">		return a.equals(b);</span>
+	}
+
+	private Map&lt;String, JsonNode&gt; indexFieldsByName(JsonNode fieldsArray) {
+<span class="fc" id="L297">		Map&lt;String, JsonNode&gt; map = new LinkedHashMap&lt;&gt;();</span>
+<span class="pc bpc" id="L298" title="2 of 4 branches missed.">		if (fieldsArray != null &amp;&amp; fieldsArray.isArray()) {</span>
+<span class="fc bfc" id="L299" title="All 2 branches covered.">			for (JsonNode field : fieldsArray) {</span>
+<span class="pc bpc" id="L300" title="1 of 2 branches missed.">				if (field.has(&quot;name&quot;)) {</span>
+<span class="fc" id="L301">					map.put(JsonValues.asText(field.get(&quot;name&quot;)), field);</span>
+				}
+<span class="fc" id="L303">			}</span>
+		}
+<span class="fc" id="L305">		return map;</span>
+	}
+
+	private String summarize(JsonNode node) {
+<span class="pc bpc" id="L309" title="1 of 2 branches missed.">		if (node == null) return &quot;null&quot;;</span>
+<span class="fc" id="L310">		String s = node.toString();</span>
+<span class="pc bpc" id="L311" title="1 of 2 branches missed.">		if (s.length() &gt; 60) {</span>
+<span class="nc" id="L312">			return s.substring(0, 57) + &quot;...&quot;;</span>
+		}
+<span class="fc" id="L314">		return s;</span>
+	}
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

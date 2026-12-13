@@ -1,0 +1,163 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>TypeAwareGenerator.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">hitorro-jsontypesystem</a> &gt; <a href="index.source.html" class="el_package">com.hitorro.jsontypesystem.datamapper</a> &gt; <span class="el_source">TypeAwareGenerator.java</span></div><h1>TypeAwareGenerator.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2006-2025 Chris Collins
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the &quot;Software&quot;), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all
+ * copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED &quot;AS IS&quot;, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
+ */
+package com.hitorro.jsontypesystem.datamapper;
+
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.JsonNodeFactory;
+import tools.jackson.databind.node.ObjectNode;
+import com.hitorro.jsontypesystem.JVS;
+import com.hitorro.jsontypesystem.Type;
+import com.hitorro.util.json.JsonValues;
+
+/**
+ * Generates JVS documents from Type definitions using DataGenerators.
+ * Reads the type's field definitions and produces appropriate generated values
+ * for each field based on its primitive type. Dynamic fields are skipped
+ * (they would be computed during enrichment).
+ */
+<span class="nc" id="L37">public class TypeAwareGenerator {</span>
+
+	/**
+	 * Generate a JVS document from a Type object.
+	 */
+	public static JVS generate(Type type, DataGenerators gen) {
+<span class="nc" id="L43">		return generateFromDefinition(type.getMetaNode(), gen);</span>
+	}
+
+	/**
+	 * Generate a JVS document from a raw type definition JsonNode.
+	 * Does not require Type.init() or JsonTypeSystem — works with the raw JSON.
+	 */
+	public static JVS generateFromDefinition(JsonNode typeDef, DataGenerators gen) {
+<span class="fc" id="L51">		var doc = new JVS();</span>
+
+		// Set type name
+<span class="pc bpc" id="L54" title="1 of 2 branches missed.">		String typeName = typeDef.has(&quot;name&quot;) ? JsonValues.asText(typeDef.get(&quot;name&quot;)) : &quot;generated&quot;;</span>
+<span class="fc" id="L55">		doc.set(&quot;type&quot;, typeName);</span>
+
+<span class="pc bpc" id="L57" title="1 of 2 branches missed.">		if (!typeDef.has(&quot;fields&quot;)) return doc;</span>
+
+<span class="fc" id="L59">		JsonNode fieldsNode = typeDef.get(&quot;fields&quot;);</span>
+<span class="pc bpc" id="L60" title="1 of 2 branches missed.">		if (!fieldsNode.isArray()) return doc;</span>
+
+<span class="fc" id="L62">		ObjectNode root = (ObjectNode) doc.getJsonNode();</span>
+
+<span class="fc bfc" id="L64" title="All 2 branches covered.">		for (JsonNode fieldDef : fieldsNode) {</span>
+<span class="pc bpc" id="L65" title="1 of 2 branches missed.">			String fieldName = fieldDef.has(&quot;name&quot;) ? JsonValues.asText(fieldDef.get(&quot;name&quot;)) : null;</span>
+<span class="pc bpc" id="L66" title="1 of 2 branches missed.">			if (fieldName == null) continue;</span>
+
+			// Skip dynamic fields — they're computed at enrichment time
+<span class="pc bpc" id="L69" title="1 of 4 branches missed.">			boolean isDynamic = fieldDef.has(&quot;dynamic&quot;) &amp;&amp; !fieldDef.get(&quot;dynamic&quot;).isNull();</span>
+<span class="fc bfc" id="L70" title="All 2 branches covered.">			if (isDynamic) continue;</span>
+
+<span class="pc bpc" id="L72" title="1 of 2 branches missed.">			String fieldTypeName = fieldDef.has(&quot;type&quot;) ? JsonValues.asText(fieldDef.get(&quot;type&quot;)) : null;</span>
+<span class="pc bpc" id="L73" title="1 of 4 branches missed.">			boolean isVector = fieldDef.has(&quot;vector&quot;) &amp;&amp; JsonValues.asBoolean(fieldDef.get(&quot;vector&quot;));</span>
+
+<span class="fc bfc" id="L75" title="All 2 branches covered.">			if (isVector) {</span>
+<span class="fc" id="L76">				var arr = JsonNodeFactory.instance.arrayNode();</span>
+<span class="fc" id="L77">				int count = gen.intBetween(1, 4);</span>
+<span class="fc bfc" id="L78" title="All 2 branches covered.">				for (int i = 0; i &lt; count; i++) {</span>
+<span class="fc" id="L79">					JsonNode val = generatePrimitiveValue(fieldTypeName, gen);</span>
+<span class="pc bpc" id="L80" title="1 of 2 branches missed.">					if (val != null) arr.add(val);</span>
+				}
+<span class="fc" id="L82">				root.set(fieldName, arr);</span>
+<span class="fc" id="L83">			} else {</span>
+<span class="fc" id="L84">				JsonNode val = generateFieldValue(fieldTypeName, gen);</span>
+<span class="pc bpc" id="L85" title="1 of 2 branches missed.">				if (val != null) {</span>
+<span class="fc" id="L86">					root.set(fieldName, val);</span>
+				}
+			}
+<span class="fc" id="L89">		}</span>
+
+<span class="fc" id="L91">		return doc;</span>
+	}
+
+	private static JsonNode generateFieldValue(String typeName, DataGenerators gen) {
+<span class="pc bpc" id="L95" title="1 of 2 branches missed.">		if (typeName == null) return JsonNodeFactory.instance.stringNode(gen.lorem());</span>
+
+<span class="pc bpc" id="L97" title="1 of 2 branches missed.">		String normalized = typeName.startsWith(&quot;core_&quot;) ? typeName.substring(5) : typeName;</span>
+
+<span class="pc bpc" id="L99" title="7 of 11 branches missed.">		return switch (normalized) {</span>
+<span class="fc" id="L100">			case &quot;string&quot; -&gt; JsonNodeFactory.instance.stringNode(gen.firstName() + &quot; &quot; + gen.lastName());</span>
+<span class="fc" id="L101">			case &quot;long&quot; -&gt; JsonNodeFactory.instance.numberNode(gen.longBetween(1, 100000));</span>
+<span class="nc" id="L102">			case &quot;int&quot; -&gt; JsonNodeFactory.instance.numberNode(gen.intBetween(1, 10000));</span>
+<span class="fc" id="L103">			case &quot;boolean&quot; -&gt; JsonNodeFactory.instance.booleanNode(gen.bool());</span>
+<span class="fc" id="L104">			case &quot;date&quot; -&gt; JsonNodeFactory.instance.stringNode(gen.date());</span>
+<span class="nc" id="L105">			case &quot;double&quot;, &quot;float&quot; -&gt; JsonNodeFactory.instance.numberNode(gen.doubleBetween(0, 1000));</span>
+<span class="nc" id="L106">			case &quot;mls&quot; -&gt; generateMls(gen);</span>
+<span class="nc" id="L107">			case &quot;dates&quot; -&gt; generateDates(gen);</span>
+<span class="nc" id="L108">			case &quot;id&quot; -&gt; generateId(gen);</span>
+<span class="nc" id="L109">			case &quot;url&quot; -&gt; JsonNodeFactory.instance.stringNode(&quot;https://example.com/&quot; + gen.uuid());</span>
+<span class="nc" id="L110">			default -&gt; generateCompositeStub(normalized, gen);</span>
+		};
+	}
+
+	private static JsonNode generatePrimitiveValue(String typeName, DataGenerators gen) {
+<span class="pc bpc" id="L115" title="1 of 2 branches missed.">		if (typeName == null) return JsonNodeFactory.instance.stringNode(gen.product());</span>
+
+<span class="pc bpc" id="L117" title="1 of 2 branches missed.">		String normalized = typeName.startsWith(&quot;core_&quot;) ? typeName.substring(5) : typeName;</span>
+
+<span class="pc bpc" id="L119" title="6 of 7 branches missed.">		return switch (normalized) {</span>
+<span class="fc" id="L120">			case &quot;string&quot; -&gt; JsonNodeFactory.instance.stringNode(gen.product());</span>
+<span class="nc" id="L121">			case &quot;long&quot; -&gt; JsonNodeFactory.instance.numberNode(gen.longBetween(1, 100000));</span>
+<span class="nc" id="L122">			case &quot;int&quot; -&gt; JsonNodeFactory.instance.numberNode(gen.intBetween(1, 10000));</span>
+<span class="nc" id="L123">			case &quot;boolean&quot; -&gt; JsonNodeFactory.instance.booleanNode(gen.bool());</span>
+<span class="nc" id="L124">			case &quot;date&quot; -&gt; JsonNodeFactory.instance.stringNode(gen.date());</span>
+<span class="nc" id="L125">			case &quot;double&quot;, &quot;float&quot; -&gt; JsonNodeFactory.instance.numberNode(gen.doubleBetween(0, 1000));</span>
+<span class="nc" id="L126">			default -&gt; JsonNodeFactory.instance.stringNode(gen.lorem());</span>
+		};
+	}
+
+	private static JsonNode generateMls(DataGenerators gen) {
+<span class="nc" id="L131">		var mls = JsonNodeFactory.instance.objectNode();</span>
+<span class="nc" id="L132">		var arr = JsonNodeFactory.instance.arrayNode();</span>
+<span class="nc" id="L133">		var elem = JsonNodeFactory.instance.objectNode();</span>
+<span class="nc" id="L134">		elem.put(&quot;text&quot;, gen.lorem());</span>
+<span class="nc" id="L135">		elem.put(&quot;lang&quot;, &quot;en&quot;);</span>
+<span class="nc" id="L136">		arr.add(elem);</span>
+<span class="nc" id="L137">		mls.set(&quot;mls&quot;, arr);</span>
+<span class="nc" id="L138">		return mls;</span>
+	}
+
+	private static JsonNode generateDates(DataGenerators gen) {
+<span class="nc" id="L142">		var dates = JsonNodeFactory.instance.objectNode();</span>
+<span class="nc" id="L143">		dates.put(&quot;created&quot;, gen.date());</span>
+<span class="nc" id="L144">		dates.put(&quot;modified&quot;, gen.date());</span>
+<span class="nc" id="L145">		return dates;</span>
+	}
+
+	private static JsonNode generateId(DataGenerators gen) {
+<span class="nc" id="L149">		var id = JsonNodeFactory.instance.objectNode();</span>
+<span class="nc" id="L150">		id.put(&quot;domain&quot;, gen.company().toLowerCase().replace(&quot; &quot;, &quot;_&quot;));</span>
+<span class="nc" id="L151">		id.put(&quot;did&quot;, gen.uuid());</span>
+<span class="nc" id="L152">		return id;</span>
+	}
+
+	private static JsonNode generateCompositeStub(String typeName, DataGenerators gen) {
+		// For unknown composite types, generate an object with a text field
+<span class="nc" id="L157">		var obj = JsonNodeFactory.instance.objectNode();</span>
+<span class="nc" id="L158">		obj.put(&quot;_generated&quot;, true);</span>
+<span class="nc" id="L159">		obj.put(&quot;_type&quot;, typeName);</span>
+<span class="nc" id="L160">		return obj;</span>
+	}
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

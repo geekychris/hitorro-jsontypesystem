@@ -1,0 +1,154 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>JsonTypeSystem.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">hitorro-jsontypesystem</a> &gt; <a href="index.source.html" class="el_package">com.hitorro.jsontypesystem</a> &gt; <span class="el_source">JsonTypeSystem.java</span></div><h1>JsonTypeSystem.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2006-2025 Chris Collins
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the &quot;Software&quot;), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all
+ * copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED &quot;AS IS&quot;, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
+ */
+package com.hitorro.jsontypesystem;
+
+import tools.jackson.databind.JsonNode;
+import com.hitorro.jsontypesystem.schema.Name2SchemaJsonMapper;
+import com.hitorro.jsontypesystem.schema.TypeSchemaRegistry;
+import com.hitorro.util.basefile.Name2JsonMapper;
+import com.hitorro.util.basefile.fs.BaseFile;
+import com.hitorro.util.core.Log;
+import com.hitorro.util.core.events.cache.HashCache;
+import com.hitorro.util.core.iterator.Mapper;
+import com.hitorro.util.core.string.StringUtil;
+import com.hitorro.util.basefile.tools.EnvBaseFiles;
+
+
+<span class="fc" id="L36">public class JsonTypeSystem {</span>
+
+    /**
+     * When true, the type system loads type configs from .schema.json files
+     * (config/schemas/) instead of native .json files (config/types/).
+     * Set via system property &quot;hitorro.typesystem.useJsonSchema=true&quot; or
+     * by calling {@link #setUseJsonSchema(boolean)} before first type access.
+     */
+<span class="fc" id="L44">    public static boolean useJsonSchema =</span>
+<span class="fc" id="L45">            &quot;true&quot;.equalsIgnoreCase(System.getProperty(&quot;hitorro.typesystem.useJsonSchema&quot;));</span>
+
+<span class="fc" id="L47">    public static HashCache&lt;String, JsonNode&gt; jsonTypeConfig =</span>
+            new HashCache&lt;&gt;(0, true,
+                    null, &quot;typesconfig&quot;,
+<span class="fc" id="L50">                    new Name2JsonMapper(EnvBaseFiles.getBinConfigBaseFile().getChild(&quot;types&quot;), &quot;core&quot;));</span>
+
+<span class="fc" id="L52">    private static HashCache&lt;String, JsonNode&gt; schemaTypeConfig = null;</span>
+
+<span class="fc" id="L54">    public static HashCache&lt;String, Type&gt; typeCache =</span>
+            new HashCache&lt;&gt;(0, true,
+                    null, &quot;types&quot;,
+                    new Name2TypeMapper());
+
+<span class="fc" id="L59">    private static JsonTypeSystem me = null;</span>
+
+    private volatile TypeSchemaRegistry schemaRegistry;
+
+    public static JsonTypeSystem getMe() {
+<span class="fc bfc" id="L64" title="All 2 branches covered.">        if (me == null) {</span>
+<span class="fc" id="L65">            me = new JsonTypeSystem();</span>
+        }
+<span class="fc" id="L67">        return me;</span>
+    }
+
+    /**
+     * Enable or disable JSON Schema-based type loading.
+     * Must be called before any types are loaded to take effect.
+     */
+    public static void setUseJsonSchema(boolean enable) {
+<span class="nc" id="L75">        useJsonSchema = enable;</span>
+<span class="nc bnc" id="L76" title="All 2 branches missed.">        if (enable) {</span>
+<span class="nc" id="L77">            Log.util.info(&quot;Type system switched to JSON Schema loading mode&quot;);</span>
+        }
+<span class="nc" id="L79">    }</span>
+
+    /**
+     * Get the schema-based config cache, creating it on first access.
+     */
+    static HashCache&lt;String, JsonNode&gt; getSchemaTypeConfig() {
+<span class="nc bnc" id="L85" title="All 2 branches missed.">        if (schemaTypeConfig == null) {</span>
+<span class="nc" id="L86">            BaseFile schemasDir = EnvBaseFiles.getBinConfigBaseFile().getChild(&quot;schemas&quot;);</span>
+<span class="nc" id="L87">            schemaTypeConfig = new HashCache&lt;&gt;(0, true,</span>
+                    null, &quot;typesconfig-schema&quot;,
+                    new Name2SchemaJsonMapper(schemasDir, &quot;core&quot;));
+        }
+<span class="nc" id="L91">        return schemaTypeConfig;</span>
+    }
+
+    public TypeSchemaRegistry getSchemaRegistry() {
+<span class="nc bnc" id="L95" title="All 2 branches missed.">        if (schemaRegistry == null) {</span>
+<span class="nc" id="L96">            synchronized (this) {</span>
+<span class="nc bnc" id="L97" title="All 2 branches missed.">                if (schemaRegistry == null) {</span>
+<span class="nc" id="L98">                    schemaRegistry = new TypeSchemaRegistry();</span>
+                }
+<span class="nc" id="L100">            }</span>
+        }
+<span class="nc" id="L102">        return schemaRegistry;</span>
+    }
+
+    public Type getType(String name) {
+<span class="fc bfc" id="L106" title="All 2 branches covered.">        if (StringUtil.nullOrEmptyString(name)) {</span>
+<span class="fc" id="L107">            return null;</span>
+        }
+<span class="fc" id="L109">        return typeCache.get(name);</span>
+    }
+}
+
+
+<span class="fc" id="L114">class Name2TypeMapper implements Mapper&lt;String, Type&gt; {</span>
+    public Type apply(String s) {
+<span class="fc" id="L116">        String key = s.toLowerCase();</span>
+<span class="fc" id="L117">        JsonNode node = null;</span>
+
+<span class="pc bpc" id="L119" title="1 of 2 branches missed.">        if (JsonTypeSystem.useJsonSchema) {</span>
+<span class="nc" id="L120">            node = JsonTypeSystem.getSchemaTypeConfig().get(key);</span>
+<span class="nc bnc" id="L121" title="All 2 branches missed.">            if (node != null) {</span>
+<span class="nc" id="L122">                Log.util.debug(&quot;Type '%s' loaded from JSON Schema&quot;, key);</span>
+            } else {
+                // Fall back to native config — schema file may not exist for this type
+<span class="nc" id="L125">                node = JsonTypeSystem.jsonTypeConfig.get(key);</span>
+<span class="nc bnc" id="L126" title="All 2 branches missed.">                if (node != null) {</span>
+<span class="nc" id="L127">                    Log.util.debug(&quot;Type '%s' not found in schemas, fell back to native config&quot;, key);</span>
+                }
+            }
+        } else {
+<span class="fc" id="L131">            node = JsonTypeSystem.jsonTypeConfig.get(key);</span>
+        }
+
+<span class="fc bfc" id="L134" title="All 2 branches covered.">        if (node == null) {</span>
+<span class="fc" id="L135">            return null;</span>
+        }
+<span class="fc" id="L137">        return JsonNode2TypeMapper.mapper.apply(node);</span>
+    }
+}
+
+class JsonNode2TypeMapper implements Mapper&lt;JsonNode, Type&gt; {
+<span class="fc" id="L142">    static final JsonNode2TypeMapper mapper = new JsonNode2TypeMapper();</span>
+
+<span class="fc" id="L144">    public JsonNode2TypeMapper() {</span>
+<span class="fc" id="L145">    }</span>
+
+    @Override
+    public Type apply(JsonNode n) {
+<span class="fc" id="L149">        Type t = new Type();</span>
+<span class="fc" id="L150">        t.init(n);</span>
+<span class="fc" id="L151">        return t;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

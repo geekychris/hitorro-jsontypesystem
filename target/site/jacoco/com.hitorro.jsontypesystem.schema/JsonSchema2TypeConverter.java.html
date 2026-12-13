@@ -1,0 +1,170 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>JsonSchema2TypeConverter.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">hitorro-jsontypesystem</a> &gt; <a href="index.source.html" class="el_package">com.hitorro.jsontypesystem.schema</a> &gt; <span class="el_source">JsonSchema2TypeConverter.java</span></div><h1>JsonSchema2TypeConverter.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2006-2025 Chris Collins
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the &quot;Software&quot;), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all
+ * copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED &quot;AS IS&quot;, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
+ */
+package com.hitorro.jsontypesystem.schema;
+
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.JsonNodeFactory;
+import tools.jackson.databind.node.ObjectNode;
+
+import java.util.Iterator;
+import java.util.Map;
+
+import static com.hitorro.jsontypesystem.schema.HiTorroSchemaConstants.*;
+import com.hitorro.util.json.JsonValues;
+
+/**
+ * Converts a JSON Schema (with HiTorro extensions) back to the native type JSON format
+ * that Type.init() expects.
+ */
+<span class="fc" id="L39">public class JsonSchema2TypeConverter {</span>
+
+	public ObjectNode convert(JsonNode schema) {
+<span class="fc" id="L42">		ObjectNode typeJson = JsonNodeFactory.instance.objectNode();</span>
+
+		// Name
+<span class="pc bpc" id="L45" title="1 of 2 branches missed.">		if (schema.has(X_HITORRO_NAME)) {</span>
+<span class="fc" id="L46">			typeJson.put(&quot;name&quot;, JsonValues.asText(schema.get(X_HITORRO_NAME)));</span>
+<span class="nc bnc" id="L47" title="All 2 branches missed.">		} else if (schema.has(&quot;title&quot;)) {</span>
+<span class="nc" id="L48">			typeJson.put(&quot;name&quot;, JsonValues.asText(schema.get(&quot;title&quot;)));</span>
+		}
+
+		// Primitive type
+<span class="fc bfc" id="L52" title="All 2 branches covered.">		if (schema.has(X_HITORRO_PRIMITIVETYPE)) {</span>
+<span class="fc" id="L53">			typeJson.put(&quot;primitivetype&quot;, JsonValues.asText(schema.get(X_HITORRO_PRIMITIVETYPE)));</span>
+<span class="fc" id="L54">			return typeJson;</span>
+		}
+
+		// Super type
+<span class="fc bfc" id="L58" title="All 2 branches covered.">		if (schema.has(X_HITORRO_SUPER)) {</span>
+<span class="fc" id="L59">			typeJson.put(&quot;super&quot;, JsonValues.asText(schema.get(X_HITORRO_SUPER)));</span>
+		}
+
+		// Index seeker
+<span class="fc bfc" id="L63" title="All 2 branches covered.">		if (schema.has(X_HITORRO_INDEXSEEKER)) {</span>
+<span class="fc" id="L64">			typeJson.set(&quot;indexseeker&quot;, schema.get(X_HITORRO_INDEXSEEKER).deepCopy());</span>
+		}
+
+		// Fetch lang
+<span class="pc bpc" id="L68" title="1 of 4 branches missed.">		if (schema.has(X_HITORRO_FETCHLANG) &amp;&amp; JsonValues.asBoolean(schema.get(X_HITORRO_FETCHLANG))) {</span>
+<span class="fc" id="L69">			typeJson.put(&quot;fetchlang&quot;, true);</span>
+		}
+
+		// Properties -&gt; fields
+<span class="fc" id="L73">		ObjectNode properties = findProperties(schema);</span>
+<span class="pc bpc" id="L74" title="2 of 4 branches missed.">		if (properties != null &amp;&amp; properties.size() &gt; 0) {</span>
+<span class="fc" id="L75">			ArrayNode fields = JsonNodeFactory.instance.arrayNode();</span>
+<span class="fc" id="L76">			Iterator&lt;Map.Entry&lt;String, JsonNode&gt;&gt; iter = properties.properties().iterator();</span>
+<span class="fc bfc" id="L77" title="All 2 branches covered.">			while (iter.hasNext()) {</span>
+<span class="fc" id="L78">				Map.Entry&lt;String, JsonNode&gt; entry = iter.next();</span>
+<span class="fc" id="L79">				ObjectNode field = convertProperty(entry.getKey(), entry.getValue());</span>
+<span class="pc bpc" id="L80" title="1 of 2 branches missed.">				if (field != null) {</span>
+<span class="fc" id="L81">					fields.add(field);</span>
+				}
+<span class="fc" id="L83">			}</span>
+<span class="fc" id="L84">			typeJson.set(&quot;fields&quot;, fields);</span>
+		}
+
+<span class="fc" id="L87">		return typeJson;</span>
+	}
+
+	private ObjectNode findProperties(JsonNode schema) {
+		// Direct properties
+<span class="fc bfc" id="L92" title="All 2 branches covered.">		if (schema.has(&quot;properties&quot;)) {</span>
+<span class="fc" id="L93">			return (ObjectNode) schema.get(&quot;properties&quot;);</span>
+		}
+
+		// allOf inheritance — find the object with own properties
+<span class="pc bpc" id="L97" title="1 of 2 branches missed.">		if (schema.has(&quot;allOf&quot;)) {</span>
+<span class="fc" id="L98">			ArrayNode allOf = (ArrayNode) schema.get(&quot;allOf&quot;);</span>
+<span class="pc bpc" id="L99" title="1 of 2 branches missed.">			for (JsonNode element : allOf) {</span>
+<span class="fc bfc" id="L100" title="All 2 branches covered.">				if (element.has(&quot;properties&quot;)) {</span>
+<span class="fc" id="L101">					return (ObjectNode) element.get(&quot;properties&quot;);</span>
+				}
+<span class="fc" id="L103">			}</span>
+		}
+
+<span class="nc" id="L106">		return null;</span>
+	}
+
+	private ObjectNode convertProperty(String name, JsonNode propSchema) {
+<span class="fc" id="L110">		ObjectNode field = JsonNodeFactory.instance.objectNode();</span>
+<span class="fc" id="L111">		field.put(&quot;name&quot;, name);</span>
+
+<span class="fc" id="L113">		boolean isVector = false;</span>
+<span class="fc" id="L114">		String typeRef = null;</span>
+
+<span class="pc bpc" id="L116" title="1 of 4 branches missed.">		if (propSchema.has(&quot;type&quot;) &amp;&amp; &quot;array&quot;.equals(JsonValues.asText(propSchema.get(&quot;type&quot;)))) {</span>
+<span class="fc" id="L117">			isVector = true;</span>
+<span class="pc bpc" id="L118" title="2 of 4 branches missed.">			if (propSchema.has(&quot;items&quot;) &amp;&amp; propSchema.get(&quot;items&quot;).has(&quot;$ref&quot;)) {</span>
+<span class="fc" id="L119">				typeRef = JsonValues.asText(propSchema.get(&quot;items&quot;).get(&quot;$ref&quot;));</span>
+			}
+<span class="pc bpc" id="L121" title="1 of 2 branches missed.">		} else if (propSchema.has(&quot;$ref&quot;)) {</span>
+<span class="fc" id="L122">			typeRef = JsonValues.asText(propSchema.get(&quot;$ref&quot;));</span>
+		}
+
+<span class="pc bpc" id="L125" title="1 of 2 branches missed.">		if (typeRef != null) {</span>
+<span class="fc" id="L126">			String typeName = refToTypeName(typeRef);</span>
+<span class="fc" id="L127">			field.put(&quot;type&quot;, typeName);</span>
+		}
+
+<span class="fc bfc" id="L130" title="All 2 branches covered.">		if (isVector) {</span>
+<span class="fc" id="L131">			field.put(&quot;vector&quot;, true);</span>
+		}
+
+		// Dynamic
+<span class="fc bfc" id="L135" title="All 2 branches covered.">		if (propSchema.has(X_HITORRO_DYNAMIC)) {</span>
+<span class="fc" id="L136">			field.set(&quot;dynamic&quot;, propSchema.get(X_HITORRO_DYNAMIC).deepCopy());</span>
+		}
+
+		// Groups
+<span class="fc bfc" id="L140" title="All 2 branches covered.">		if (propSchema.has(X_HITORRO_GROUPS)) {</span>
+<span class="fc" id="L141">			field.set(&quot;groups&quot;, propSchema.get(X_HITORRO_GROUPS).deepCopy());</span>
+		}
+
+		// i18n
+<span class="pc bpc" id="L145" title="1 of 4 branches missed.">		if (propSchema.has(X_HITORRO_I18N) &amp;&amp; JsonValues.asBoolean(propSchema.get(X_HITORRO_I18N))) {</span>
+<span class="fc" id="L146">			field.put(&quot;i18n&quot;, true);</span>
+		}
+
+<span class="fc" id="L149">		return field;</span>
+	}
+
+	/**
+	 * Convert a $ref value to a native type name.
+	 * Handles both bundled refs (#/$defs/core_string) and file refs (core_string.schema.json).
+	 */
+	private String refToTypeName(String ref) {
+		// File-based ref: &quot;core_string.schema.json&quot; -&gt; &quot;core_string&quot;
+<span class="fc bfc" id="L158" title="All 2 branches covered.">		if (ref.endsWith(&quot;.schema.json&quot;)) {</span>
+<span class="fc" id="L159">			return ref.substring(0, ref.length() - &quot;.schema.json&quot;.length());</span>
+		}
+
+		// Bundled ref: &quot;#/$defs/core_string&quot; -&gt; &quot;core_string&quot;
+<span class="fc" id="L163">		int lastSlash = ref.lastIndexOf('/');</span>
+<span class="pc bpc" id="L164" title="1 of 2 branches missed.">		if (lastSlash != -1) {</span>
+<span class="fc" id="L165">			return ref.substring(lastSlash + 1);</span>
+		}
+<span class="nc" id="L167">		return ref;</span>
+	}
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

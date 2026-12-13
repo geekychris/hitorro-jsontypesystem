@@ -1,0 +1,412 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>Type.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">hitorro-jsontypesystem</a> &gt; <a href="index.source.html" class="el_package">com.hitorro.jsontypesystem</a> &gt; <span class="el_source">Type.java</span></div><h1>Type.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2006-2025 Chris Collins
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the &quot;Software&quot;), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all
+ * copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED &quot;AS IS&quot;, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
+ */
+package com.hitorro.jsontypesystem;
+
+import tools.jackson.databind.JsonNode;
+import com.hitorro.jsontypesystem.executors.BaseProjectionFactoryMapper;
+import com.hitorro.jsontypesystem.executors.ExecutionBuilder;
+import com.hitorro.jsontypesystem.projections.plan.ProjectionEngine;
+import com.hitorro.jsontypesystem.projections.plan.ProjectionKindRegistry;
+import com.hitorro.util.core.classes.JsonNode2JsonInitable;
+import com.hitorro.util.core.events.cache.HashCache;
+import com.hitorro.util.core.iterator.mappers.BaseMapper;
+import com.hitorro.util.core.map.MapUtil;
+import com.hitorro.util.core.string.Fmt;
+import com.hitorro.util.json.keys.*;
+import com.hitorro.util.json.keys.propaccess.PAContext;
+import com.hitorro.util.json.keys.propaccess.Propaccess;
+import com.hitorro.util.typesystem.TypeBaseIntf;
+import com.hitorro.util.typesystem.TypeFieldDataType;
+
+import java.util.HashMap;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Predicate;
+
+
+<span class="fc" id="L46">public class Type extends BaseT implements TypeBaseIntf {</span>
+<span class="fc" id="L47">    public static com.hitorro.util.json.keys.BooleanProperty fetchLangKey = new com.hitorro.util.json.keys.BooleanProperty(&quot;fetchlang&quot;, &quot;&quot;, false);</span>
+<span class="fc" id="L48">    public static HashCache&lt;String, HashCache&lt;Type, ExecutionBuilder&gt;&gt; projectionCache = new HashCache&lt;&gt;(1000000</span>
+            , true, null, &quot;execution builders&quot;, ExecutionBuilderCacheMapper.ebcm);
+<span class="fc" id="L50">    public static com.hitorro.util.json.keys.StringProperty supertypeKey = new com.hitorro.util.json.keys.StringProperty(&quot;super&quot;, &quot;object super type&quot;, null);</span>
+<span class="fc" id="L51">    public static JsonNode2JsonInitable&lt;Field&gt; fieldKey = new JsonNode2JsonInitable&lt;&gt;(Field.class, &quot;class&quot;, Field.class);</span>
+<span class="fc" id="L52">    public static com.hitorro.util.json.keys.MapProperty&lt;String, Field&gt; fieldsKey =</span>
+            new com.hitorro.util.json.keys.MapProperty&lt;&gt;(&quot;fields&quot;, &quot;&quot;, new HashMap&lt;&gt;(), nameKey, fieldKey);
+<span class="fc" id="L54">    public static com.hitorro.util.json.keys.JsonInitableProperty&lt;IndexSeeker&gt; indexSeekerKey = new com.hitorro.util.json.keys.JsonInitableProperty&lt;&gt;(&quot;indexseeker&quot;, &quot;&quot;, null, IndexSeeker.class, null);</span>
+<span class="fc" id="L55">    private static com.hitorro.util.json.keys.EnumProperty&lt;com.hitorro.util.typesystem.TypeFieldDataType&gt; primitiveTypeKey =</span>
+            new com.hitorro.util.json.keys.EnumProperty&lt;&gt;(&quot;primitivetype&quot;, &quot;&quot;, null, TypeFieldDataType.fieldDataType);
+
+    // HITORRO-4: projection kinds are not copied into ExecutionBuilderCacheMapper here any more.
+    // ExecutionBuilderCacheMapper.apply looks each kind up in ProjectionKindRegistry when it is first
+    // asked for, so a kind registered after this class has loaded (hitorro-index's &quot;lucene&quot; kind
+    // registers from LuceneExecutionBuilderMapper's static block) still reaches
+    // Type.projectionCache. A static block here would only see the kinds registered at that moment.
+
+    private Type superType;
+    private TypeFieldDataType primitiveType;
+    private JsonNode node;
+<span class="fc" id="L67">    private Map&lt;String, Field&gt; fields = new HashMap&lt;&gt;();</span>
+    /** Fields in JSON declaration order — see {@link #visitDeclarationOrder}. */
+<span class="fc" id="L69">    private java.util.List&lt;Field&gt; declaredFieldOrder = new java.util.ArrayList&lt;&gt;();</span>
+    private boolean fetchLang;
+
+    private IndexSeeker indexSeeker;
+
+    /**
+     * Identifies one shared plan cache: the caller's {@code name} plus the mapper's class and, for a
+     * {@link BaseProjectionFactoryMapper}, its predicate's class. Two callers that pass the same name
+     * with different mappers (say {@code JVSLuceneIndexWriter}'s {@code LuceneExecutionBuilderMapper}
+     * and the registry-driven &quot;lucene&quot; mapper) get separate caches instead of whichever one asked
+     * first silently serving plans built by the other.
+     */
+<span class="fc" id="L81">    private record ExecBuilderCacheKey(String name, Class&lt;?&gt; mapperClass, Class&lt;?&gt; predicateClass) {</span>
+        static ExecBuilderCacheKey of(String name, BaseMapper&lt;Type, ExecutionBuilder&gt; mapper) {
+<span class="fc" id="L83">            Class&lt;?&gt; predicateClass = null;</span>
+<span class="pc bpc" id="L84" title="2 of 4 branches missed.">            if (mapper instanceof BaseProjectionFactoryMapper&lt;?&gt; pfm &amp;&amp; pfm.getPredicate() != null) {</span>
+<span class="fc" id="L85">                predicateClass = pfm.getPredicate().getClass();</span>
+            }
+<span class="fc" id="L87">            return new ExecBuilderCacheKey(name, mapper.getClass(), predicateClass);</span>
+        }
+    }
+
+    /**
+     * Plan caches shared across callers. Before HITORRO-4 {@link #getExecBuilderCache} built a new
+     * {@link HashCache} on every call, so a caller that creates its mapper per request (as
+     * {@code BaseProjectionMapper.setCache} in hitorro-objretrieval does) rebuilt its
+     * {@link ExecutionBuilder} plan every time.
+     *
+     * &lt;p&gt;The key is {@link ExecBuilderCacheKey}: name, mapper class and predicate class. Predicate
+     * &lt;em&gt;instances&lt;/em&gt; are not part of the key, because callers like {@code BaseProjectionMapper}
+     * build a new predicate object for the same tag selection on every call; such callers must put
+     * the selection in {@code name} (it already does, e.g. {@code &quot;JVS2SolrMapper:basic&quot;}).&lt;/p&gt;
+     */
+<span class="fc" id="L102">    private static final Map&lt;ExecBuilderCacheKey, HashCache&lt;Type, ExecutionBuilder&gt;&gt; sharedExecBuilderCaches =</span>
+            new ConcurrentHashMap&lt;&gt;();
+
+    public static HashCache&lt;Type, ExecutionBuilder&gt; getExecBuilderCache(String name, BaseMapper&lt;Type, ExecutionBuilder&gt; mapper) {
+<span class="fc" id="L106">        return sharedExecBuilderCaches.computeIfAbsent(ExecBuilderCacheKey.of(name, mapper),</span>
+<span class="fc" id="L107">                k -&gt; new EngineAwareExecBuilderCache(name, mapper));</span>
+    }
+
+    /**
+     * A plan cache that keeps the plans built under each projection engine apart. A mapper picks
+     * the engine when it builds a plan ({@code BaseProjectionFactoryMapper.usePlanEngine()}), so a
+     * single cache would go on serving plans built under whichever engine was active first, and
+     * changing {@code hitorro.projection.engine} while the JVM runs would have no effect on types
+     * already projected. Callers hold on to the returned cache (e.g. {@code JVSLuceneIndexWriter}
+     * keeps it in a static field), so the choice has to be made on every {@link #get}, not when the
+     * cache is handed out.
+     *
+     * &lt;p&gt;The legacy plans live in this cache itself, exactly as before; the PLAN plans in a second
+     * cache created the first time PLAN is asked for. A switch made while a plan is being built
+     * can file that one plan under the other engine; switch between projections, not during one.&lt;/p&gt;
+     */
+    static final class EngineAwareExecBuilderCache extends HashCache&lt;Type, ExecutionBuilder&gt; {
+        private final String name;
+        private final BaseMapper&lt;Type, ExecutionBuilder&gt; mapper;
+        private volatile HashCache&lt;Type, ExecutionBuilder&gt; planPlans;
+
+        EngineAwareExecBuilderCache(String name, BaseMapper&lt;Type, ExecutionBuilder&gt; mapper) {
+<span class="fc" id="L129">            super(1000000, true, null, name, mapper);</span>
+<span class="fc" id="L130">            this.name = name;</span>
+<span class="fc" id="L131">            this.mapper = mapper;</span>
+<span class="fc" id="L132">        }</span>
+
+        @Override
+        public ExecutionBuilder get(Type type) {
+<span class="fc bfc" id="L136" title="All 2 branches covered.">            if (ProjectionEngine.isPlanEngine()) {</span>
+<span class="fc" id="L137">                return planPlans().get(type);</span>
+            }
+<span class="fc" id="L139">            return super.get(type);</span>
+        }
+
+        private HashCache&lt;Type, ExecutionBuilder&gt; planPlans() {
+<span class="fc" id="L143">            HashCache&lt;Type, ExecutionBuilder&gt; p = planPlans;</span>
+<span class="fc bfc" id="L144" title="All 2 branches covered.">            if (p == null) {</span>
+<span class="fc" id="L145">                synchronized (this) {</span>
+<span class="fc" id="L146">                    p = planPlans;</span>
+<span class="pc bpc" id="L147" title="1 of 2 branches missed.">                    if (p == null) {</span>
+<span class="fc" id="L148">                        p = new HashCache&lt;&gt;(1000000, true, null, name, mapper);</span>
+<span class="fc" id="L149">                        planPlans = p;</span>
+                    }
+<span class="fc" id="L151">                }</span>
+            }
+<span class="fc" id="L153">            return p;</span>
+        }
+
+        @Override
+        public void flushCacheBit() {
+<span class="nc" id="L158">            super.flushCacheBit();</span>
+<span class="nc" id="L159">            HashCache&lt;Type, ExecutionBuilder&gt; p = planPlans;</span>
+<span class="nc bnc" id="L160" title="All 2 branches missed.">            if (p != null) {</span>
+<span class="nc" id="L161">                p.flushCacheBit();</span>
+            }
+<span class="nc" id="L163">        }</span>
+    }
+
+    public String toString() {
+<span class="nc" id="L167">        return Fmt.S(&quot;Type: %s&quot;, getName());</span>
+    }
+
+    public Group getDefaultGroupFor(Propaccess access, String groupName) {
+<span class="nc" id="L171">        Type t = this;</span>
+<span class="nc" id="L172">        Field f = null;</span>
+<span class="nc bnc" id="L173" title="All 2 branches missed.">        for (int i = 0; i &lt; access.length(); i++) {</span>
+<span class="nc" id="L174">            f = t.getField(access.get(i).name());</span>
+<span class="nc bnc" id="L175" title="All 2 branches missed.">            if (f != null) {</span>
+
+<span class="nc" id="L177">                t = f.getType();</span>
+            } else {
+<span class="nc" id="L179">                return null;</span>
+            }
+        }
+<span class="nc bnc" id="L182" title="All 2 branches missed.">        if (f != null) {</span>
+<span class="nc" id="L183">            return f.getDefaultGroupFor(groupName);</span>
+        }
+<span class="nc" id="L185">        return null;</span>
+    }
+
+    public boolean isMultiValuedPath(Propaccess access) {
+<span class="nc" id="L189">        Type t = this;</span>
+<span class="nc bnc" id="L190" title="All 2 branches missed.">        for (int i = 0; i &lt; access.length(); i++) {</span>
+<span class="nc" id="L191">            Field f = t.getField(access.get(i).name());</span>
+<span class="nc bnc" id="L192" title="All 2 branches missed.">            if (f != null) {</span>
+<span class="nc bnc" id="L193" title="All 2 branches missed.">                if (f.isVector()) {</span>
+<span class="nc" id="L194">                    return true;</span>
+                }
+<span class="nc" id="L196">                t = f.getType();</span>
+            } else {
+<span class="nc" id="L198">                return false;</span>
+            }
+        }
+<span class="nc" id="L201">        return false;</span>
+    }
+
+    /**
+     * Determine the common path length between path and fields of the type.
+     *
+     * @param access
+     * @return
+     */
+    public int getMaxCommonDepth(Propaccess access) {
+<span class="nc" id="L211">        Type t = this;</span>
+<span class="nc bnc" id="L212" title="All 2 branches missed.">        for (int i = 0; i &lt; access.length(); i++) {</span>
+<span class="nc" id="L213">            Field f = t.getField(access.get(i).name());</span>
+<span class="nc bnc" id="L214" title="All 2 branches missed.">            if (f != null) {</span>
+<span class="nc" id="L215">                t = f.getType();</span>
+            } else {
+<span class="nc" id="L217">                return i;</span>
+            }
+        }
+<span class="nc" id="L220">        return access.length();</span>
+    }
+
+    public void visit(TypeVisitor visitor, Predicate&lt;BaseT&gt; filter, Propaccess path) {
+<span class="fc" id="L224">        visitor.enterType(this, path);</span>
+<span class="fc bfc" id="L225" title="All 2 branches covered.">        for (Field f : fields.values()) {</span>
+<span class="fc" id="L226">            path.append(f.getName());</span>
+<span class="pc bpc" id="L227" title="1 of 2 branches missed.">            if (visitor.enterField(f, path)) {</span>
+<span class="fc" id="L228">                f.visit(visitor, filter, path);</span>
+            }
+<span class="fc" id="L230">            visitor.leaveField(f, path);</span>
+<span class="fc" id="L231">            path.pop();</span>
+<span class="fc" id="L232">        }</span>
+<span class="fc" id="L233">        visitor.leaveType(this, path);</span>
+<span class="fc" id="L234">    }</span>
+
+    /**
+     * Same traversal as {@link #visit}, but walks fields (and, via {@link Field#visitDeclarationOrder},
+     * each field's groups) in the order they were declared in the type's JSON, via
+     * {@link #declaredFieldOrder}, instead of {@code fields.values()}'s {@code HashMap} order.
+     *
+     * &lt;p&gt;HITORRO-4: gated behind {@code -Dhitorro.projection.engine=PLAN}
+     * ({@link com.hitorro.jsontypesystem.projections.plan.ProjectionEngine#isPlanEngine()}) rather
+     * than replacing {@link #visit} outright, because declaration order is a different order than
+     * today's {@code HashMap} order — switching unconditionally would silently change the output of
+     * order-sensitive projections (fingerprint's digest; see {@code FingerprintOrderingTest}).&lt;/p&gt;
+     */
+    public void visitDeclarationOrder(TypeVisitor visitor, Predicate&lt;BaseT&gt; filter, Propaccess path) {
+<span class="fc" id="L248">        visitor.enterType(this, path);</span>
+<span class="fc bfc" id="L249" title="All 2 branches covered.">        for (Field f : declaredFieldOrder) {</span>
+<span class="fc" id="L250">            path.append(f.getName());</span>
+<span class="pc bpc" id="L251" title="1 of 2 branches missed.">            if (visitor.enterField(f, path)) {</span>
+<span class="fc" id="L252">                f.visitDeclarationOrder(visitor, filter, path);</span>
+            }
+<span class="fc" id="L254">            visitor.leaveField(f, path);</span>
+<span class="fc" id="L255">            path.pop();</span>
+<span class="fc" id="L256">        }</span>
+<span class="fc" id="L257">        visitor.leaveType(this, path);</span>
+<span class="fc" id="L258">    }</span>
+
+    /** Returns {@link #declaredFieldOrder} — fields in the order declared in this type's JSON
+     *  (inherited fields from a supertype appear first, in the supertype's own declared order,
+     *  matching {@link com.hitorro.util.core.map.MapUtil#mergeMaps}'s override semantics). */
+    public java.util.List&lt;Field&gt; getDeclaredFieldOrder() {
+<span class="fc" id="L264">        return declaredFieldOrder;</span>
+    }
+
+    @Override
+    public boolean init(final JsonNode node) {
+<span class="fc" id="L269">        boolean flag = super.init(node);</span>
+<span class="fc" id="L270">        this.node = node;</span>
+<span class="fc" id="L271">        superType = JsonTypeSystem.getMe().getType(supertypeKey.apply(node));</span>
+
+<span class="fc" id="L273">        fields = fieldsKey.apply(node);</span>
+<span class="fc bfc" id="L274" title="All 2 branches covered.">        if (superType != null) {</span>
+<span class="fc" id="L275">            fields = MapUtil.mergeMaps(superType.fields, fields);</span>
+        }
+<span class="fc" id="L277">        declaredFieldOrder = computeDeclaredFieldOrder(node);</span>
+
+<span class="fc" id="L279">        primitiveType = primitiveTypeKey.apply(node);</span>
+<span class="pc bpc" id="L280" title="1 of 4 branches missed.">        if (primitiveType == null &amp;&amp; superType != null) {</span>
+<span class="fc" id="L281">            primitiveType = superType.primitiveType;</span>
+        }
+<span class="fc" id="L283">        indexSeeker = indexSeekerKey.apply(node);</span>
+<span class="fc bfc" id="L284" title="All 4 branches covered.">        if (indexSeeker == null &amp;&amp; superType != null) {</span>
+<span class="fc" id="L285">            indexSeeker = superType.indexSeeker;</span>
+        }
+<span class="fc" id="L287">        fetchLang = fetchLangKey.apply(node);</span>
+
+<span class="fc" id="L289">        return flag;</span>
+    }
+
+    public boolean fetchLang() {
+<span class="fc" id="L293">        return fetchLang;</span>
+    }
+
+    public JsonNode getNode() {
+<span class="nc" id="L297">        return node;</span>
+    }
+
+    public IndexSeeker getIndexSeeker() {
+<span class="nc" id="L301">        return indexSeeker;</span>
+    }
+
+    public boolean isPrimitiveType() {
+<span class="nc bnc" id="L305" title="All 2 branches missed.">        return primitiveType != null;</span>
+    }
+
+    public TypeFieldDataType getPrimitiveType() {
+<span class="nc" id="L309">        return primitiveType;</span>
+    }
+
+    public Type getSuper() {
+<span class="nc" id="L313">        return superType;</span>
+    }
+
+    public Field getField(String name) {
+<span class="fc" id="L317">        Field f = fields.get(name.toLowerCase());</span>
+<span class="pc bpc" id="L318" title="1 of 4 branches missed.">        if (f == null &amp;&amp; superType != null) {</span>
+<span class="nc" id="L319">            return superType.getField(name);</span>
+        }
+<span class="fc" id="L321">        return f;</span>
+    }
+
+    public Field getField(Propaccess access) {
+<span class="nc" id="L325">        return getField(access, 0, access.length() - 1);</span>
+    }
+
+    public Field getField(Propaccess access, int maxDepth) {
+<span class="fc" id="L329">        return getField(access, 0, Math.min(access.length() - 1, maxDepth));</span>
+    }
+
+    private Field getField(Propaccess access, int depth, int maxDepth) {
+        //XXX how do we model [][]?
+
+<span class="fc" id="L335">        Field f = getField(access.get(depth).name());</span>
+<span class="fc bfc" id="L336" title="All 4 branches covered.">        if (f != null &amp;&amp; depth &lt; maxDepth) {</span>
+<span class="fc" id="L337">            return f.getType().getField(access, depth + 1, maxDepth);</span>
+        }
+<span class="fc" id="L339">        return f;</span>
+    }
+
+    /**
+     * Builds {@link #declaredFieldOrder}: supertype fields first (in the supertype's own declared
+     * order), then this type's own {@code &quot;fields&quot;} JSON array in array order, skipping duplicates.
+     * Anything in {@link #fields} that neither step reaches (shouldn't normally happen) is appended
+     * last in {@code HashMap} order, so nothing is silently dropped from the walk.
+     */
+    private java.util.List&lt;Field&gt; computeDeclaredFieldOrder(final JsonNode initNode) {
+<span class="fc" id="L349">        java.util.List&lt;Field&gt; order = new java.util.ArrayList&lt;&gt;();</span>
+<span class="fc" id="L350">        java.util.Set&lt;Field&gt; seen = new java.util.HashSet&lt;&gt;();</span>
+<span class="fc bfc" id="L351" title="All 2 branches covered.">        if (superType != null) {</span>
+<span class="fc bfc" id="L352" title="All 2 branches covered.">            for (Field f : superType.getDeclaredFieldOrder()) {</span>
+<span class="fc" id="L353">                Field resolved = fields.get(f.getName().toLowerCase());</span>
+<span class="pc bpc" id="L354" title="2 of 4 branches missed.">                if (resolved != null &amp;&amp; seen.add(resolved)) {</span>
+<span class="fc" id="L355">                    order.add(resolved);</span>
+                }
+<span class="fc" id="L357">            }</span>
+        }
+<span class="fc" id="L359">        JsonNode fieldsNode = initNode.get(&quot;fields&quot;);</span>
+<span class="pc bpc" id="L360" title="1 of 4 branches missed.">        if (fieldsNode != null &amp;&amp; fieldsNode.isArray()) {</span>
+<span class="fc bfc" id="L361" title="All 2 branches covered.">            for (JsonNode fieldNode : fieldsNode) {</span>
+<span class="fc" id="L362">                JsonNode nameNode = fieldNode.get(&quot;name&quot;);</span>
+<span class="pc bpc" id="L363" title="1 of 2 branches missed.">                if (nameNode == null) {</span>
+<span class="nc" id="L364">                    continue;</span>
+                }
+<span class="fc" id="L366">                Field resolved = fields.get(nameNode.asString().toLowerCase());</span>
+<span class="pc bpc" id="L367" title="1 of 4 branches missed.">                if (resolved != null &amp;&amp; seen.add(resolved)) {</span>
+<span class="fc" id="L368">                    order.add(resolved);</span>
+                }
+<span class="fc" id="L370">            }</span>
+        }
+<span class="fc bfc" id="L372" title="All 2 branches covered.">        for (Field f : fields.values()) {</span>
+<span class="fc bfc" id="L373" title="All 2 branches covered.">            if (seen.add(f)) {</span>
+<span class="fc" id="L374">                order.add(f);</span>
+            }
+<span class="fc" id="L376">        }</span>
+<span class="fc" id="L377">        return order;</span>
+    }
+
+    public PAContext getPaContext() {
+        //XXX replace with one that uses this type
+<span class="fc" id="L382">        return new PAContextTyped(this);</span>
+    }
+}
+
+
+<span class="fc" id="L387">class ExecutionBuilderCacheMapper extends BaseMapper&lt;String, HashCache&lt;Type, ExecutionBuilder&gt;&gt; {</span>
+<span class="fc" id="L388">    public static ExecutionBuilderCacheMapper ebcm = new ExecutionBuilderCacheMapper();</span>
+    /** Mappers added explicitly with {@link #add}; they take precedence over the registry. */
+<span class="fc" id="L390">    private final Map&lt;String, BaseMapper&lt;Type, ExecutionBuilder&gt;&gt; factories = new ConcurrentHashMap&lt;&gt;();</span>
+
+    public void add(String key, BaseMapper&lt;Type, ExecutionBuilder&gt; mapper) {
+<span class="nc" id="L393">        factories.put(key, mapper);</span>
+<span class="nc" id="L394">    }</span>
+
+    @Override
+    public HashCache&lt;Type, ExecutionBuilder&gt; apply(final String s) {
+<span class="fc" id="L398">        BaseMapper&lt;Type, ExecutionBuilder&gt; mapper = factories.get(s);</span>
+<span class="pc bpc" id="L399" title="1 of 4 branches missed.">        if (mapper == null &amp;&amp; ProjectionKindRegistry.isRegistered(s)) {</span>
+            // Looked up when first asked for, not copied at class-load time, so a kind registered
+            // later (e.g. by a downstream module's static block) is still found. projectionCache
+            // does not cache a null result, so asking before the kind registers is harmless.
+<span class="fc" id="L403">            mapper = ProjectionKindRegistry.mapperFor(s);</span>
+        }
+<span class="fc bfc" id="L405" title="All 2 branches covered.">        if (mapper == null) {</span>
+<span class="fc" id="L406">            return null;</span>
+        }
+
+<span class="fc" id="L409">        return Type.getExecBuilderCache(s, mapper);</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

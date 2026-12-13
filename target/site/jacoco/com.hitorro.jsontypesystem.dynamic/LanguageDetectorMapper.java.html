@@ -1,0 +1,122 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>LanguageDetectorMapper.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">hitorro-jsontypesystem</a> &gt; <a href="index.source.html" class="el_package">com.hitorro.jsontypesystem.dynamic</a> &gt; <span class="el_source">LanguageDetectorMapper.java</span></div><h1>LanguageDetectorMapper.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2006-2026 Chris Collins
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the &quot;Software&quot;), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all
+ * copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED &quot;AS IS&quot;, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
+ */
+package com.hitorro.jsontypesystem.dynamic;
+
+import tools.jackson.databind.JsonNode;
+import com.hitorro.jsontypesystem.JVS;
+import com.hitorro.language.Iso639Table;
+import com.hitorro.language.IsoLanguage;
+import com.hitorro.language.LanguageDetectorSingleton;
+import com.hitorro.util.json.keys.propaccess.Propaccess;
+import opennlp.tools.langdetect.Language;
+import opennlp.tools.langdetect.LanguageDetectorME;
+import tools.jackson.databind.node.StringNode;
+import com.hitorro.util.json.JsonValues;
+
+/**
+ * Dynamic field mapper that infers the language of a text field and produces an ISO-639-1
+ * two-letter code (e.g. {@code &quot;en&quot;}, {@code &quot;fr&quot;}).
+ *
+ * &lt;p&gt;Type-def usage:
+ * &lt;pre&gt;{@code
+ * {
+ *   &quot;name&quot;: &quot;lang&quot;,
+ *   &quot;type&quot;: &quot;core_string&quot;,
+ *   &quot;dynamic&quot;: &quot;com.hitorro.jsontypesystem.dynamic.LanguageDetectorMapper&quot;,
+ *   &quot;fields&quot;: [&quot;.text&quot;]
+ * }
+ * }&lt;/pre&gt;
+ *
+ * &lt;p&gt;Detection strategy — tries in order:
+ * &lt;ol&gt;
+ *   &lt;li&gt;OpenNLP's {@link LanguageDetectorME} if {@code langdetect-183.bin} is installed under
+ *       the OpenNLP model directory. Most accurate, covers ~103 languages.&lt;/li&gt;
+ *   &lt;li&gt;The module's existing n-gram-profile detector via
+ *       {@link Iso639Table#getLanguageFromContent(String)}. Ships preloaded with the module;
+ *       covers the languages listed under {@code data/text/langid/}.&lt;/li&gt;
+ * &lt;/ol&gt;
+ * Returns {@code null} if neither path yields a result. Downstream mappers (segmenter/POS/NER)
+ * then fall back to their own default language rather than silently mispredicting.
+ *
+ * &lt;p&gt;Below {@link #MIN_TEXT_LENGTH} characters, detection is skipped — short strings are too
+ * ambiguous to score reliably and returning {@code null} is safer than guessing.
+ *
+ * &lt;p&gt;Wire this mapper into the {@code index} projection phase BEFORE segmentation/POS/NER so
+ * the language value is populated by the time those mappers look it up.
+ */
+<span class="nc" id="L66">public class LanguageDetectorMapper extends DynamicFieldMapper {</span>
+
+    /** Below this length, langdetect is unreliable and we prefer {@code null} over a wrong guess. */
+    static final int MIN_TEXT_LENGTH = 20;
+
+    @Override
+    public JsonNode map(JVS jvs, Propaccess pa, int depth) {
+<span class="nc" id="L73">        JsonNode[] arr = getValues(jvs, pa, depth);</span>
+<span class="nc bnc" id="L74" title="All 6 branches missed.">        if (arr.length == 0 || arr[0] == null || !arr[0].isString()) return null;</span>
+<span class="nc" id="L75">        String text = JsonValues.textValue(arr[0]);</span>
+<span class="nc bnc" id="L76" title="All 4 branches missed.">        if (text == null || text.length() &lt; MIN_TEXT_LENGTH) return null;</span>
+
+<span class="nc" id="L78">        String code = detect(text);</span>
+<span class="nc bnc" id="L79" title="All 2 branches missed.">        return code == null ? null : new StringNode(code);</span>
+    }
+
+    /** Package-private for unit-testing without going through DynamicFieldMapper's field wiring. */
+    static String detect(String text) {
+<span class="fc bfc" id="L84" title="All 4 branches covered.">        if (text == null || text.length() &lt; MIN_TEXT_LENGTH) return null;</span>
+        try {
+<span class="fc" id="L86">            LanguageDetectorME detector = LanguageDetectorSingleton.get();</span>
+<span class="pc bpc" id="L87" title="1 of 2 branches missed.">            if (detector != null) {</span>
+<span class="nc" id="L88">                Language best = detector.predictLanguage(text);</span>
+<span class="nc bnc" id="L89" title="All 4 branches missed.">                if (best != null &amp;&amp; best.getLang() != null) {</span>
+<span class="nc" id="L90">                    return toTwoLetter(best.getLang());</span>
+                }
+            }
+<span class="nc" id="L93">            IsoLanguage fromNgram = Iso639Table.getInstance().getLanguageFromContent(text);</span>
+<span class="nc bnc" id="L94" title="All 2 branches missed.">            return fromNgram == null ? null : fromNgram.getTwo();</span>
+<span class="fc" id="L95">        } catch (RuntimeException | LinkageError e) {</span>
+            // Iso639Table or the detector may not be initialisable in every environment
+            // (e.g. missing config dir). Fail closed by returning null — the mapper's contract
+            // already says &quot;null means downstream mappers fall back to their default language&quot;.
+<span class="fc" id="L99">            return null;</span>
+        }
+    }
+
+    /**
+     * Convert OpenNLP's ISO-639-3 code to ISO-639-1 (2-letter) via {@link Iso639Table}, which is
+     * keyed on both forms. Unknown languages return the raw 3-letter code so callers still get
+     * something useful for logging. If the table itself can't initialise, the raw code is also
+     * returned — this keeps the mapper usable in stripped-down environments.
+     */
+    static String toTwoLetter(String openNlpCode) {
+<span class="fc bfc" id="L110" title="All 2 branches covered.">        if (openNlpCode == null) return null;</span>
+        try {
+<span class="fc" id="L112">            IsoLanguage lang = Iso639Table.getInstance().getRow(openNlpCode);</span>
+<span class="pc bpc" id="L113" title="5 of 6 branches missed.">            if (lang != null &amp;&amp; lang.getTwo() != null &amp;&amp; !lang.getTwo().isEmpty()) {</span>
+<span class="nc" id="L114">                return lang.getTwo();</span>
+            }
+<span class="nc" id="L116">        } catch (RuntimeException | LinkageError e) {</span>
+            // fall through to raw
+<span class="fc" id="L118">        }</span>
+<span class="fc" id="L119">        return openNlpCode;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

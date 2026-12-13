@@ -1,0 +1,311 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>IsoLanguage.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">hitorro-jsontypesystem</a> &gt; <a href="index.source.html" class="el_package">com.hitorro.language</a> &gt; <span class="el_source">IsoLanguage.java</span></div><h1>IsoLanguage.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2006-2025 Chris Collins
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the &quot;Software&quot;), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all
+ * copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED &quot;AS IS&quot;, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
+ */
+package com.hitorro.language;
+
+import com.hitorro.util.core.Env;
+import com.hitorro.util.core.Log;
+import com.hitorro.util.core.classes.ClassUtil;
+import com.hitorro.util.core.iterator.IsoLanguageIntf;
+import com.hitorro.util.core.string.Fmt;
+import com.hitorro.util.io.FileUtil;
+import com.hitorro.util.json.keys.FileProperty;
+import opennlp.tools.chunker.ChunkerModel;
+import opennlp.tools.doccat.DoccatModel;
+import opennlp.tools.ml.maxent.io.GISModelReader;
+import opennlp.tools.ml.model.MaxentModel;
+import opennlp.tools.namefind.NameFinderME;
+import opennlp.tools.namefind.TokenNameFinderModel;
+import opennlp.tools.parser.ParserModel;
+import opennlp.tools.postag.POSModel;
+import opennlp.tools.postag.POSTaggerME;
+import opennlp.tools.sentdetect.SentenceDetectorME;
+import opennlp.tools.sentdetect.SentenceModel;
+import opennlp.tools.tokenize.TokenizerME;
+import opennlp.tools.tokenize.TokenizerModel;
+import org.tartarus.snowball.SnowballProgram;
+
+import java.io.File;
+import java.io.IOException;
+
+/**
+ * Represents a single language code.  Uses the Iso639 code set for the codification. This class includes helper methods
+ * used to construct NLP models for doing NLP processing by language.  These methods should not be used directly, but
+ * instead the singletons:
+ * &lt;p/&gt;
+ * SentenceDetectorSingleton (gives you a SentenceDetector) PartOfSpeechSingletong (gives you a POS tagger and also
+ * access to name finding)
+ */
+public class IsoLanguage implements IsoLanguageIntf {
+
+<span class="fc" id="L59">	public static FileProperty OpenNLPRootPath = new FileProperty(&quot;opennlp.rootpath&quot;, &quot;&quot;, &quot;${ht_bin}/data/opennlpmodels1.5&quot;);</span>
+<span class="fc" id="L60">	private String three = &quot;&quot;;</span>
+<span class="fc" id="L61">	private String terminilogic = &quot;&quot;;</span>
+<span class="fc" id="L62">	private String two = &quot;&quot;;</span>
+<span class="fc" id="L63">	private String english = &quot;&quot;;</span>
+<span class="fc" id="L64">	private String french = &quot;&quot;;</span>
+	private int ordinal;
+	private Class stemmerClass;
+<span class="fc" id="L67">	private PennAndTreebankBase patb = null;</span>
+
+<span class="fc" id="L69">	public IsoLanguage(String[] row) {</span>
+<span class="pc bpc" id="L70" title="6 of 7 branches missed.">		switch (row.length) {</span>
+			case 6:
+<span class="fc" id="L72">				String s = row[5].trim();</span>
+<span class="fc" id="L73">				this.ordinal = Integer.parseInt(s);</span>
+			case 5:
+<span class="fc" id="L75">				this.french = row[4].trim();</span>
+			case 4:
+<span class="fc" id="L77">				this.english = row[3].trim();</span>
+			case 3:
+<span class="fc" id="L79">				this.two = row[2].trim();</span>
+			case 2:
+<span class="fc" id="L81">				terminilogic = row[1].trim();</span>
+			case 1:
+<span class="fc" id="L83">				this.three = row[0].trim();</span>
+		}
+<span class="fc" id="L85">	}</span>
+
+	public String toString() {
+<span class="nc" id="L88">		return two;</span>
+	}
+
+	/**
+	 * Provide the PennAndTreebank equivalent in the target language.  If the target language does not have a PAT then
+	 * english is used.
+	 *
+	 * @return
+	 */
+	public synchronized PennAndTreebankBase getPennAndTreebank() {
+<span class="nc bnc" id="L98" title="All 2 branches missed.">		if (patb == null) {</span>
+<span class="nc" id="L99">			File file = new File(Env.getBin(), Fmt.S(&quot;data/pennandtreebank/%s.csv&quot;, two));</span>
+<span class="nc bnc" id="L100" title="All 2 branches missed.">			if (file.exists()) {</span>
+<span class="nc" id="L101">				patb = new PennAndTreebankBase(two);</span>
+				try {
+<span class="nc" id="L103">					patb.loadFromFile(file);</span>
+<span class="nc" id="L104">				} catch (IOException e) {</span>
+<span class="nc" id="L105">					Log.lang.error(&quot;Unable to load penn and treebank table for %s&quot;, two);</span>
+<span class="nc" id="L106">				}</span>
+			} else {
+<span class="nc" id="L108">				patb = Iso639Table.english.getPennAndTreebank();</span>
+			}
+		}
+
+<span class="nc" id="L112">		return patb;</span>
+	}
+
+	public void setStemmer(Class c) {
+<span class="nc" id="L116">		this.stemmerClass = c;</span>
+<span class="nc" id="L117">	}</span>
+
+	public SimpleStemmer getSimpleSnowballStemmer() {
+<span class="nc bnc" id="L120" title="All 2 branches missed.">		if (stemmerClass == null) {</span>
+<span class="nc" id="L121">			return null;</span>
+		}
+<span class="nc" id="L123">		SnowballProgram sp = (SnowballProgram) ClassUtil.getInstanceSwallowError(stemmerClass, SnowballProgram.class);</span>
+<span class="nc bnc" id="L124" title="All 2 branches missed.">		if (sp == null) {</span>
+<span class="nc" id="L125">			return null;</span>
+		}
+<span class="nc" id="L127">		return new SnowballSimpleStemmer(sp);</span>
+	}
+
+	public String getThree() {
+<span class="fc" id="L131">		return three;</span>
+	}
+
+	public String getTerminologic() {
+<span class="nc" id="L135">		return terminilogic;</span>
+	}
+
+	public String getTwo() {
+<span class="fc" id="L139">		return two;</span>
+	}
+
+	public String getEnglish() {
+<span class="nc" id="L143">		return english;</span>
+	}
+
+	public String getFrench() {
+<span class="nc" id="L147">		return french;</span>
+	}
+
+	public int getOrdinal() {
+<span class="fc" id="L151">		return ordinal;</span>
+	}
+
+	SentenceDetectorME getSentenceDetector() {
+<span class="nc" id="L155">		SentenceModel model = getSentenceModel();</span>
+<span class="nc bnc" id="L156" title="All 2 branches missed.">		return model != null ? new SentenceDetectorME(model) : null;</span>
+	}
+
+	TokenizerME getTokenizer() {
+<span class="nc" id="L160">		TokenizerModel model = getTokenizerModel();</span>
+<span class="nc bnc" id="L161" title="All 2 branches missed.">		return model != null ? new TokenizerME(model) : null;</span>
+	}
+
+	TokenizerModel getTokenizerModel() {
+<span class="nc" id="L165">		File f = new File(OpenNLPRootPath.apply(), Fmt.S(&quot;%s-%s.bin&quot;, this.two, &quot;token&quot;));</span>
+<span class="nc bnc" id="L166" title="All 2 branches missed.">		if (FileUtil.notNullAndExists(f)) {</span>
+			try {
+<span class="nc" id="L168">				return new TokenizerModel(FileUtil.getBufferedFileInputStream(f));</span>
+<span class="nc" id="L169">			} catch (IOException e) {</span>
+<span class="nc" id="L170">				Log.lang.error(&quot;Unable to read sentence model %s %s %e&quot;, f, e, e);</span>
+			}
+		}
+<span class="nc" id="L173">		return null;</span>
+	}
+
+	POSTaggerME getPOSTagger() {
+<span class="nc" id="L177">		POSModel model = POSModelSingleton.singleton.get(this);</span>
+<span class="nc bnc" id="L178" title="All 2 branches missed.">		return model != null ? new POSTaggerME(model) : null;</span>
+	}
+
+	/**
+	 * for chunking
+	 *
+	 * @return
+	 */
+	ParserModel getParserModel() {
+<span class="nc" id="L187">		File f = new File(OpenNLPRootPath.apply(), Fmt.S(&quot;%s-parser-chunking.bin&quot;, this.two));</span>
+<span class="nc bnc" id="L188" title="All 2 branches missed.">		if (FileUtil.notNullAndExists(f)) {</span>
+			try {
+<span class="nc" id="L190">				return new ParserModel(FileUtil.getBufferedFileInputStream(f));</span>
+<span class="nc" id="L191">			} catch (IOException e) {</span>
+<span class="nc" id="L192">				Log.lang.error(&quot;Unable to read sentence model %s %s %e&quot;, f, e, e);</span>
+			}
+		}
+<span class="nc" id="L195">		return null;</span>
+	}
+
+	ChunkerModel getChunkerModel() {
+<span class="nc" id="L199">		File f = new File(OpenNLPRootPath.apply(), Fmt.S(&quot;%s-chunker.bin&quot;, this.two));</span>
+<span class="nc bnc" id="L200" title="All 2 branches missed.">		if (FileUtil.notNullAndExists(f)) {</span>
+			try {
+<span class="nc" id="L202">				return new ChunkerModel(FileUtil.getBufferedFileInputStream(f));</span>
+<span class="nc" id="L203">			} catch (IOException e) {</span>
+<span class="nc" id="L204">				Log.lang.error(&quot;Unable to read chunker model %s %s %e&quot;, f, e, e);</span>
+			}
+		}
+<span class="nc" id="L207">		return null;</span>
+	}
+
+	TokenNameFinderModel getTokenNameFinderModel(String intent) {
+<span class="nc" id="L211">		File f = new File(OpenNLPRootPath.apply(), Fmt.S(&quot;%s-%s.bin&quot;, this.two, Fmt.S(&quot;ner-%s&quot;, intent)));</span>
+<span class="nc bnc" id="L212" title="All 2 branches missed.">		if (FileUtil.notNullAndExists(f)) {</span>
+			try {
+<span class="nc" id="L214">				return new TokenNameFinderModel(FileUtil.getBufferedFileInputStream(f));</span>
+<span class="nc" id="L215">			} catch (IOException e) {</span>
+<span class="nc" id="L216">				Log.lang.error(&quot;Unable to read sentence model %s %s %e&quot;, f, e, e);</span>
+			}
+		}
+<span class="nc" id="L219">		return null;</span>
+	}
+
+	POSModel getPOSModel() {
+<span class="nc" id="L223">		File f = new File(OpenNLPRootPath.apply(), Fmt.S(&quot;%s-%s.bin&quot;, this.two, &quot;pos-maxent&quot;));</span>
+<span class="nc bnc" id="L224" title="All 2 branches missed.">		if (FileUtil.notNullAndExists(f)) {</span>
+			try {
+<span class="nc" id="L226">				return new POSModel(FileUtil.getBufferedFileInputStream(f));</span>
+<span class="nc" id="L227">			} catch (IOException e) {</span>
+<span class="nc" id="L228">				Log.lang.error(&quot;Unable to read sentence model %s %s %e&quot;, f, e, e);</span>
+			}
+		}
+<span class="nc" id="L231">		return null;</span>
+	}
+
+	/**
+	 * Construct a sentence model from disk.
+	 *
+	 * @return
+	 */
+	SentenceModel getSentenceModel() {
+<span class="nc" id="L240">		File f = new File(OpenNLPRootPath.apply(), Fmt.S(&quot;%s-%s.bin&quot;, this.two, &quot;sent&quot;));</span>
+<span class="nc bnc" id="L241" title="All 2 branches missed.">		if (FileUtil.notNullAndExists(f)) {</span>
+			try {
+<span class="nc" id="L243">				return new SentenceModel(FileUtil.getBufferedFileInputStream(f));</span>
+<span class="nc" id="L244">			} catch (IOException e) {</span>
+<span class="nc" id="L245">				Log.lang.error(&quot;Unable to read sentence model %s %s %e&quot;, f, e, e);</span>
+			}
+		}
+<span class="nc" id="L248">		return null;</span>
+	}
+
+	DoccatModel getDocumentCatModel(String name) {
+<span class="nc" id="L252">		File f = new File(OpenNLPRootPath.apply(), Fmt.S(&quot;%s-%s.bin&quot;, this.two, name));</span>
+<span class="nc bnc" id="L253" title="All 2 branches missed.">		if (FileUtil.notNullAndExists(f)) {</span>
+			try {
+<span class="nc" id="L255">				return new DoccatModel(FileUtil.getBufferedFileInputStream(f));</span>
+<span class="nc" id="L256">			} catch (IOException e) {</span>
+<span class="nc" id="L257">				Log.lang.error(&quot;Unable to read document model %s %s %e&quot;, f, e, e);</span>
+			}
+		}
+<span class="nc" id="L260">		return null;</span>
+	}
+
+	MaxentModel getMaxentModel(String name) {
+<span class="nc" id="L264">		File f = new File(OpenNLPRootPath.apply(), Fmt.S(&quot;%s-%s.bin&quot;, this.two, name));</span>
+<span class="nc bnc" id="L265" title="All 2 branches missed.">		if (FileUtil.notNullAndExists(f)) {</span>
+			try {
+<span class="nc" id="L267">				return new GISModelReader(f).constructModel();</span>
+<span class="nc" id="L268">			} catch (IOException e) {</span>
+<span class="nc" id="L269">				Log.lang.error(&quot;Unable to read document model %s %s %e&quot;, f, e, e);</span>
+			}
+		}
+<span class="nc" id="L272">		return null;</span>
+	}
+
+	NameFinderME getNameFinder(NameFinderIntent intent) {
+<span class="nc" id="L276">		TokenNameFinderModel nfm = null;</span>
+<span class="nc bnc" id="L277" title="All 8 branches missed.">		switch (intent) {</span>
+			case Person:
+<span class="nc" id="L279">				nfm = NameFinderModelSingletonMapper.person.get(this);</span>
+<span class="nc" id="L280">				break;</span>
+			case Organization:
+<span class="nc" id="L282">				nfm = NameFinderModelSingletonMapper.organization.get(this);</span>
+<span class="nc" id="L283">				break;</span>
+			case Location:
+<span class="nc" id="L285">				nfm = NameFinderModelSingletonMapper.location.get(this);</span>
+<span class="nc" id="L286">				break;</span>
+			case Date:
+<span class="nc" id="L288">				nfm = NameFinderModelSingletonMapper.date.get(this);</span>
+<span class="nc" id="L289">				break;</span>
+			case Money:
+<span class="nc" id="L291">				nfm = NameFinderModelSingletonMapper.money.get(this);</span>
+			case Percentage:
+<span class="nc" id="L293">				nfm = NameFinderModelSingletonMapper.money.get(this);</span>
+			case Time:
+<span class="nc" id="L295">				nfm = NameFinderModelSingletonMapper.money.get(this);</span>
+				break;
+		}
+<span class="nc bnc" id="L298" title="All 2 branches missed.">		if (nfm != null) {</span>
+<span class="nc" id="L299">			return new NameFinderME(nfm);</span>
+		}
+<span class="nc" id="L301">		return null;</span>
+	}
+
+
+<span class="nc" id="L305">	public enum NameFinderIntent {</span>
+<span class="nc" id="L306">		Person, Organization, Location, Date, Money, Time, Percentage</span>
+	}
+
+
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

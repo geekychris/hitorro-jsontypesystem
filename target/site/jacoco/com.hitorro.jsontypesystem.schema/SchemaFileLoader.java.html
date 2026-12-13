@@ -1,0 +1,113 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>SchemaFileLoader.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">hitorro-jsontypesystem</a> &gt; <a href="index.source.html" class="el_package">com.hitorro.jsontypesystem.schema</a> &gt; <span class="el_source">SchemaFileLoader.java</span></div><h1>SchemaFileLoader.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2006-2025 Chris Collins
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the &quot;Software&quot;), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all
+ * copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED &quot;AS IS&quot;, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
+ */
+package com.hitorro.jsontypesystem.schema;
+
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ObjectNode;
+import com.hitorro.util.core.Log;
+import com.hitorro.util.json.String2JsonMapper;
+
+import java.io.File;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+/**
+ * Loads HiTorro type definitions from JSON Schema files (.schema.json).
+ *
+ * Each type is a separate file with $ref pointing to other files by filename.
+ * Files are loaded independently — the loader reads each schema, converts it
+ * to native type JSON via {@link JsonSchema2TypeConverter}, and returns the results.
+ *
+ * &lt;h3&gt;File layout&lt;/h3&gt;
+ * &lt;pre&gt;
+ *   config/schemas/
+ *     core_string.schema.json      — primitive
+ *     core_long.schema.json        — primitive
+ *     core_id.schema.json          — composite, refs core_string/core_long
+ *     core_sysobject.schema.json   — composite, refs core_id/core_mls/...
+ *     demo_article.schema.json     — extends sysobject via allOf
+ * &lt;/pre&gt;
+ *
+ * &lt;h3&gt;Usage&lt;/h3&gt;
+ * &lt;pre&gt;
+ *   SchemaFileLoader loader = new SchemaFileLoader();
+ *
+ *   // Load a single schema file
+ *   ObjectNode articleTypeJson = loader.loadOne(new File(&quot;config/schemas/demo_article.schema.json&quot;));
+ *
+ *   // Load all schemas from a directory
+ *   Map&amp;lt;String, ObjectNode&amp;gt; allTypes = loader.loadDirectory(new File(&quot;config/schemas&quot;));
+ * &lt;/pre&gt;
+ */
+<span class="fc" id="L63">public class SchemaFileLoader {</span>
+
+<span class="fc" id="L65">	private static final String2JsonMapper jsonMapper = new String2JsonMapper();</span>
+<span class="fc" id="L66">	private final JsonSchema2TypeConverter converter = new JsonSchema2TypeConverter();</span>
+
+	/**
+	 * Load a single schema file and convert it to native type JSON.
+	 *
+	 * @param schemaFile a .schema.json file
+	 * @return the native type JSON that Type.init() expects
+	 */
+	public ObjectNode loadOne(File schemaFile) throws IOException {
+<span class="fc" id="L75">		String json = new String(Files.readAllBytes(schemaFile.toPath()));</span>
+<span class="fc" id="L76">		JsonNode schema = jsonMapper.apply(json);</span>
+<span class="fc" id="L77">		return converter.convert(schema);</span>
+	}
+
+	/**
+	 * Load a single schema from a JSON string and convert to native type JSON.
+	 */
+	public ObjectNode loadFromString(String schemaJson) {
+<span class="fc" id="L84">		JsonNode schema = jsonMapper.apply(schemaJson);</span>
+<span class="fc" id="L85">		return converter.convert(schema);</span>
+	}
+
+	/**
+	 * Load all .schema.json files from a directory.
+	 * Returns a map of config name (e.g. &quot;core_string&quot;) to native type JSON.
+	 * Files are loaded in alphabetical order — no dependency resolution is needed
+	 * since conversion is purely structural (no type system lookups).
+	 */
+	public Map&lt;String, ObjectNode&gt; loadDirectory(File dir) throws IOException {
+<span class="fc" id="L95">		Map&lt;String, ObjectNode&gt; results = new LinkedHashMap&lt;&gt;();</span>
+<span class="fc" id="L96">		File[] files = dir.listFiles((d, name) -&gt; name.endsWith(&quot;.schema.json&quot;));</span>
+<span class="pc bpc" id="L97" title="1 of 2 branches missed.">		if (files == null) {</span>
+<span class="nc" id="L98">			return results;</span>
+		}
+
+<span class="fc bfc" id="L101" title="All 2 branches covered.">		for (File f : files) {</span>
+<span class="fc" id="L102">			String configName = f.getName().replace(&quot;.schema.json&quot;, &quot;&quot;);</span>
+			try {
+<span class="fc" id="L104">				ObjectNode typeJson = loadOne(f);</span>
+<span class="fc" id="L105">				results.put(configName, typeJson);</span>
+<span class="nc" id="L106">			} catch (Exception e) {</span>
+<span class="nc" id="L107">				Log.util.error(&quot;Failed to load schema file: %s&quot;, f.getName());</span>
+<span class="fc" id="L108">			}</span>
+		}
+<span class="fc" id="L110">		return results;</span>
+	}
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

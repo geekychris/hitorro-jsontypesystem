@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ChunkParser.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">hitorro-jsontypesystem</a> &gt; <a href="index.source.html" class="el_package">com.hitorro.basetext.maxentclassifier</a> &gt; <span class="el_source">ChunkParser.java</span></div><h1>ChunkParser.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2006-2025 Chris Collins
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the &quot;Software&quot;), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all
+ * copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED &quot;AS IS&quot;, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
+ */
+package com.hitorro.basetext.maxentclassifier;
+
+import opennlp.tools.chunker.ChunkerME;
+import opennlp.tools.parser.Parse;
+import opennlp.tools.parser.Parser;
+import opennlp.tools.postag.POSTaggerME;
+import opennlp.tools.util.Span;
+
+
+public class ChunkParser implements Parser {
+    private ChunkerME chunker;
+    private POSTaggerME tagger;
+
+<span class="nc" id="L35">    public ChunkParser(ChunkerME chunker, POSTaggerME tagger) {</span>
+<span class="nc" id="L36">        this.chunker = chunker;</span>
+<span class="nc" id="L37">        this.tagger = tagger;</span>
+<span class="nc" id="L38">    }</span>
+
+    @Override
+    public Parse parse(Parse tokens) {
+<span class="nc" id="L42">        Parse[] children = tokens.getChildren();</span>
+<span class="nc" id="L43">        String[] words = new String[children.length];</span>
+<span class="nc" id="L44">        double[] probs = new double[words.length];</span>
+<span class="nc bnc" id="L45" title="All 2 branches missed.">        for (int i = 0, il = children.length; i &lt; il; i++) {</span>
+<span class="nc" id="L46">            words[i] = children[i].toString();</span>
+        }
+<span class="nc" id="L48">        String[] tags = tagger.tag(words);</span>
+<span class="nc" id="L49">        tagger.probs(probs);</span>
+<span class="nc bnc" id="L50" title="All 2 branches missed.">        for (int j = 0; j &lt; words.length; j++) {</span>
+<span class="nc" id="L51">            Parse word = children[j];</span>
+<span class="nc" id="L52">            double prob = probs[j];</span>
+<span class="nc" id="L53">            tokens.insert(new Parse(word.getText(), word.getSpan(), tags[j], prob, j));</span>
+<span class="nc" id="L54">            tokens.addProb(Math.log(prob));</span>
+        }
+
+<span class="nc" id="L57">        String[] chunks = chunker.chunk(words, tags);</span>
+<span class="nc" id="L58">        chunker.probs(probs);</span>
+<span class="nc" id="L59">        int chunkStart = -1;</span>
+<span class="nc" id="L60">        String chunkType = null;</span>
+<span class="nc" id="L61">        double logProb = 0;</span>
+<span class="nc bnc" id="L62" title="All 2 branches missed.">        for (int ci = 0, cn = chunks.length; ci &lt; cn; ci++) {</span>
+<span class="nc bnc" id="L63" title="All 8 branches missed.">            if (chunkStart != -1 &amp;&amp; ci &gt; 0 &amp;&amp; !chunks[ci].startsWith(&quot;I-&quot;) &amp;&amp; !chunks[ci - 1].equals(&quot;O&quot;)) {</span>
+<span class="nc" id="L64">                Span span = new Span(children[chunkStart].getSpan().getStart(), children[ci - 1].getSpan().getEnd());</span>
+<span class="nc" id="L65">                tokens.insert(new Parse(tokens.getText(), span, chunkType, logProb, children[ci - 1]));</span>
+<span class="nc" id="L66">                logProb = 0;</span>
+            }
+<span class="nc bnc" id="L68" title="All 2 branches missed.">            if (chunks[ci].startsWith(&quot;B-&quot;)) {</span>
+<span class="nc" id="L69">                chunkStart = ci;</span>
+<span class="nc" id="L70">                chunkType = chunks[ci].substring(2);</span>
+            }
+<span class="nc" id="L72">            logProb += Math.log(probs[ci]);</span>
+        }
+<span class="nc bnc" id="L74" title="All 4 branches missed.">        if (chunkStart != -1 &amp;&amp; !chunks[chunks.length - 1].equals(&quot;O&quot;)) {</span>
+<span class="nc" id="L75">            int ci = chunks.length;</span>
+<span class="nc" id="L76">            Span span = new Span(children[chunkStart].getSpan().getStart(), children[ci - 1].getSpan().getEnd());</span>
+<span class="nc" id="L77">            tokens.insert(new Parse(tokens.getText(), span, chunkType, logProb, children[ci - 1]));</span>
+        }
+<span class="nc" id="L79">        return tokens;</span>
+    }
+
+    @Override
+    public Parse[] parse(Parse tokens, int numParses) {
+<span class="nc" id="L84">        return new Parse[]{parse(tokens)};</span>
+    }
+}
+
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

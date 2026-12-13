@@ -1,0 +1,195 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>PartOfSpeech.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">hitorro-jsontypesystem</a> &gt; <a href="index.source.html" class="el_package">com.hitorro.language</a> &gt; <span class="el_source">PartOfSpeech.java</span></div><h1>PartOfSpeech.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2006-2025 Chris Collins
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the &quot;Software&quot;), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all
+ * copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED &quot;AS IS&quot;, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
+ */
+package com.hitorro.language;
+
+import com.hitorro.util.core.events.cache.PoolContainer;
+import com.hitorro.util.core.events.cache.PooledObjectIntf;
+import opennlp.tools.chunker.ChunkerModel;
+import opennlp.tools.namefind.NameFinderME;
+import opennlp.tools.parser.Parser;
+import opennlp.tools.parser.ParserFactory;
+import opennlp.tools.parser.ParserModel;
+import opennlp.tools.postag.POSTaggerME;
+import opennlp.tools.tokenize.TokenizerME;
+
+import java.io.IOException;
+
+
+public class PartOfSpeech implements PooledObjectIntf&lt;IsoLanguage&gt; {
+	public static final String PartOfSpeechDetectKey = &quot;posdetect&quot;;
+	/**
+	 * Return mechanism so we can use java 1.7 close
+	 */
+	protected PoolContainer pc;
+	IsoLanguage le;
+	int generation;
+	TokenizerME tokenizerME;
+	POSTaggerME postagger;
+	POS pos;
+<span class="nc" id="L48">	private Parser parser = null;</span>
+<span class="nc" id="L49">	private ChunkerModel chunkerModel = null;</span>
+<span class="nc" id="L50">	private boolean hasNameFinders = false;</span>
+<span class="nc" id="L51">	private final NameFinderME[] nameFinders = new NameFinderME[IsoLanguage.NameFinderIntent.values().length];</span>
+<span class="nc" id="L52">	private final NameFinder[] nf = new NameFinder[IsoLanguage.NameFinderIntent.values().length];</span>
+
+<span class="nc" id="L54">	public PartOfSpeech(IsoLanguage le) {</span>
+<span class="nc" id="L55">		this.le = le;</span>
+<span class="nc" id="L56">		pos = new POS(this, null);</span>
+<span class="nc" id="L57">	}</span>
+
+	public Parser getParser() {
+<span class="nc bnc" id="L60" title="All 2 branches missed.">		if (parser == null) {</span>
+<span class="nc" id="L61">			ParserModel pm = le.getParserModel();</span>
+<span class="nc bnc" id="L62" title="All 2 branches missed.">			if (pm != null) {</span>
+<span class="nc" id="L63">				parser = ParserFactory.create(pm);</span>
+			}
+		}
+<span class="nc" id="L66">		return parser;</span>
+	}
+
+	public POSTaggerME getPOSTagger() {
+<span class="nc" id="L70">		return postagger;</span>
+	}
+
+	public ChunkerModel getChunker() {
+<span class="nc bnc" id="L74" title="All 2 branches missed.">		if (chunkerModel == null) {</span>
+<span class="nc" id="L75">			chunkerModel = le.getChunkerModel();</span>
+		}
+<span class="nc" id="L77">		return chunkerModel;</span>
+	}
+
+	/**
+	 * Reset the name finder, apparently quality of retrieval drops after a few docs if you dont reset it.
+	 */
+	public void resetFinders() {
+<span class="nc bnc" id="L84" title="All 2 branches missed.">		if (hasNameFinders) {</span>
+<span class="nc bnc" id="L85" title="All 2 branches missed.">			for (NameFinderME nfme : nameFinders) {</span>
+<span class="nc bnc" id="L86" title="All 2 branches missed.">				if (nfme != null) {</span>
+<span class="nc" id="L87">					nfme.clearAdaptiveData();</span>
+				}
+			}
+		}
+<span class="nc" id="L91">	}</span>
+
+	public String[] getModelNames() {
+<span class="nc" id="L94">		String[] names = new String[IsoLanguage.NameFinderIntent.values().length];</span>
+<span class="nc" id="L95">		int i = 0;</span>
+<span class="nc bnc" id="L96" title="All 2 branches missed.">		for (IsoLanguage.NameFinderIntent intent : IsoLanguage.NameFinderIntent.values()) {</span>
+<span class="nc" id="L97">			names[i++] = intent.name();</span>
+		}
+<span class="nc" id="L99">		return names;</span>
+	}
+
+	public NameFinder[] getAllNameFinders() {
+<span class="nc" id="L103">		NameFinder[] results = new NameFinder[IsoLanguage.NameFinderIntent.values().length];</span>
+<span class="nc" id="L104">		int i = 0;</span>
+<span class="nc bnc" id="L105" title="All 2 branches missed.">		for (IsoLanguage.NameFinderIntent intent : IsoLanguage.NameFinderIntent.values()) {</span>
+<span class="nc" id="L106">			results[i++] = getNameFinder(intent);</span>
+		}
+<span class="nc" id="L108">		return results;</span>
+	}
+
+	/**
+	 * Provides a single namefinder (we re-use it and just give it new tokens each time). We will not give you a
+	 * namefinder IF we dont have a model for the language you want
+	 *
+	 * @param intent
+	 * @return
+	 */
+	public NameFinder getNameFinder(IsoLanguage.NameFinderIntent intent) {
+<span class="nc" id="L119">		int index = intent.ordinal();</span>
+<span class="nc bnc" id="L120" title="All 2 branches missed.">		if (nameFinders[index] == null) {</span>
+<span class="nc" id="L121">			nameFinders[index] = le.getNameFinder(intent);</span>
+		}
+<span class="nc bnc" id="L123" title="All 2 branches missed.">		if (nameFinders[index] == null) {</span>
+<span class="nc" id="L124">			return null;</span>
+		}
+<span class="nc bnc" id="L126" title="All 2 branches missed.">		if (nf[intent.ordinal()] == null) {</span>
+<span class="nc" id="L127">			hasNameFinders = true;</span>
+<span class="nc" id="L128">			nf[index] = new NameFinder(nameFinders[index]);</span>
+		}
+<span class="nc" id="L130">		return nf[index];</span>
+	}
+
+	public IsoLanguage getLanguage() {
+<span class="nc" id="L134">		return le;</span>
+	}
+
+	/**
+	 * Reset anything that needs reseting following processing a document.
+	 */
+	public void reset() {
+<span class="nc bnc" id="L141" title="All 2 branches missed.">		if (pos != null) {</span>
+<span class="nc" id="L142">			resetFinders();</span>
+		}
+<span class="nc" id="L144">	}</span>
+
+	public boolean init(IsoLanguage val) throws IOException {
+<span class="nc" id="L147">		tokenizerME = val.getTokenizer();</span>
+<span class="nc" id="L148">		postagger = val.getPOSTagger();</span>
+<span class="nc bnc" id="L149" title="All 4 branches missed.">		return tokenizerME != null &amp;&amp; postagger != null;</span>
+	}
+
+	public POS getPOS(String[] content) {
+<span class="nc" id="L153">		pos.setContent(content);</span>
+<span class="nc" id="L154">		return pos;</span>
+	}
+
+	public POS getPOS(String content) {
+<span class="nc" id="L158">		pos.setContent(content);</span>
+<span class="nc" id="L159">		return pos;</span>
+	}
+
+	@Override
+	public int getGenerationId() {
+<span class="nc" id="L164">		return generation;</span>
+	}
+
+	@Override
+	public void setGenerationId(final int id) {
+<span class="nc" id="L169">		generation = id;</span>
+<span class="nc" id="L170">	}</span>
+
+	@Override
+	public void passivate() {
+<span class="nc" id="L174">	}</span>
+
+	@Override
+	public void activate() {
+<span class="nc" id="L178">	}</span>
+
+	@Override
+	public boolean reInit(final IsoLanguage key) {
+<span class="nc" id="L182">		return false;</span>
+	}
+
+	@Override
+	public void setPoolContainer(final PoolContainer pc) {
+<span class="nc" id="L187">		this.pc = pc;</span>
+<span class="nc" id="L188">	}</span>
+
+	@Override
+	public void close() {
+<span class="nc" id="L192">		pc.returnIt(this);</span>
+<span class="nc" id="L193">	}</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

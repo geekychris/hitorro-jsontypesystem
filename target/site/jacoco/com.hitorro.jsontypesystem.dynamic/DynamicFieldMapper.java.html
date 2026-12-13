@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>DynamicFieldMapper.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">hitorro-jsontypesystem</a> &gt; <a href="index.source.html" class="el_package">com.hitorro.jsontypesystem.dynamic</a> &gt; <span class="el_source">DynamicFieldMapper.java</span></div><h1>DynamicFieldMapper.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2006-2025 Chris Collins
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the &quot;Software&quot;), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all
+ * copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED &quot;AS IS&quot;, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
+ */
+package com.hitorro.jsontypesystem.dynamic;
+
+import tools.jackson.databind.JsonNode;
+import com.hitorro.jsontypesystem.JVS;
+import com.hitorro.util.core.Log;
+import com.hitorro.util.json.JsonInitable;
+import com.hitorro.util.json.keys.CollectionProperty;
+import com.hitorro.util.json.keys.PropaccesspMap;
+import com.hitorro.util.json.keys.propaccess.Propaccess;
+import com.hitorro.util.json.keys.propaccess.PropaccessError;
+
+import java.util.List;
+
+/**
+ * Created by chris on 3/8/16.
+ */
+
+
+<span class="fc" id="L40">public abstract class DynamicFieldMapper implements JsonInitable {</span>
+<span class="fc" id="L41">    public static CollectionProperty&lt;Propaccess&gt; propsKey = new CollectionProperty(&quot;fields&quot;, &quot;&quot;, null, PropaccesspMap.instance);</span>
+    private Propaccess fields[];
+
+    public boolean init(JsonNode node) {
+<span class="fc" id="L45">        List&lt;Propaccess&gt; p = propsKey.apply(node);</span>
+<span class="pc bpc" id="L46" title="1 of 2 branches missed.">        if (p == null) {</span>
+<span class="nc" id="L47">            fields = new Propaccess[0];</span>
+        } else {
+<span class="fc" id="L49">            fields = p.toArray(new Propaccess[p.size()]);</span>
+        }
+<span class="fc" id="L51">        return true;</span>
+    }
+
+    public abstract JsonNode map(JVS jvs, Propaccess pa, int depth);
+
+    /**
+     * Resolves the input field values for this dynamic mapper.
+     * Fields declared with a leading dot (e.g. &quot;.text&quot;, &quot;.lang&quot;) are resolved relative to the
+     * current path context; absolute paths are resolved from the document root.
+     * Returns null elements for fields that don't exist (not an error — the field may not
+     * have been materialized yet). Logs actual path resolution errors at debug level.
+     */
+    protected JsonNode[] getValues(JVS jvs, Propaccess pa, int depth) {
+<span class="fc" id="L64">        JsonNode arr[] = new JsonNode[fields.length];</span>
+<span class="fc bfc" id="L65" title="All 2 branches covered.">        for (int i = 0; i &lt; fields.length; i++) {</span>
+<span class="fc" id="L66">            Propaccess f = fields[i];</span>
+<span class="pc bpc" id="L67" title="1 of 2 branches missed.">            if (f.isRelative()) {</span>
+<span class="fc" id="L68">                Propaccess fNew = pa.clone();</span>
+<span class="fc" id="L69">                fNew.pop();</span>
+<span class="fc" id="L70">                fNew.append(f);</span>
+                try {
+<span class="fc" id="L72">                    arr[i] = jvs.get(fNew);</span>
+<span class="nc" id="L73">                } catch (PropaccessError e) {</span>
+<span class="nc" id="L74">                    Log.type.debug(&quot;DynamicFieldMapper: could not resolve relative field %s: %s&quot;, fNew, e.getMessage());</span>
+<span class="fc" id="L75">                }</span>
+<span class="fc" id="L76">            } else {</span>
+                try {
+<span class="nc" id="L78">                    arr[i] = jvs.get(f);</span>
+<span class="nc" id="L79">                } catch (PropaccessError e) {</span>
+<span class="nc" id="L80">                    Log.type.debug(&quot;DynamicFieldMapper: could not resolve field %s: %s&quot;, f, e.getMessage());</span>
+<span class="nc" id="L81">                }</span>
+            }
+        }
+<span class="fc" id="L84">        return arr;</span>
+    }
+
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>IndexerAction.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">hitorro-jsontypesystem</a> &gt; <a href="index.source.html" class="el_package">com.hitorro.jsontypesystem.executors</a> &gt; <span class="el_source">IndexerAction.java</span></div><h1>IndexerAction.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2006-2025 Chris Collins
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the &quot;Software&quot;), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all
+ * copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED &quot;AS IS&quot;, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
+ */
+package com.hitorro.jsontypesystem.executors;
+
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.JsonNodeFactory;
+import tools.jackson.databind.node.ObjectNode;
+import com.hitorro.jsontypesystem.Field;
+import com.hitorro.jsontypesystem.Group;
+import com.hitorro.jsontypesystem.SolrFieldType;
+import com.hitorro.jsontypesystem.SolrFieldTypes;
+import com.hitorro.util.core.Log;
+import com.hitorro.util.core.string.Fmt;
+import com.hitorro.util.json.keys.propaccess.Propaccess;
+import com.hitorro.util.json.keys.propaccess.PropaccessError;
+
+public class IndexerAction implements ExecutorAction&lt;ExecutionBuilder&gt; {
+    protected Group group;
+    protected Field field;
+    private SolrFieldType sft;
+    private String method;
+
+<span class="fc" id="L43">    public IndexerAction(final Field field, Group group, final Propaccess path) {</span>
+<span class="fc" id="L44">        this.group = group;</span>
+<span class="fc" id="L45">        this.field = field;</span>
+<span class="fc" id="L46">        SolrFieldTypes sfts = SolrFieldTypes.solrFieldTypeCache.get();</span>
+<span class="fc" id="L47">        method = group.getMethod();</span>
+<span class="pc bpc" id="L48" title="1 of 2 branches missed.">        if (sfts == null) {</span>
+<span class="nc" id="L49">            throw new IllegalStateException(Fmt.S(</span>
+                    &quot;Cannot build index plan for field '%s' (path %s): solr_fields.json did not load &quot;
+                            + &quot;(SolrFieldTypes.solrFieldTypeCache is empty). Fix the config instead of &quot;
+<span class="nc" id="L52">                            + &quot;silently indexing with a null field type.&quot;, field.getName(), path));</span>
+        }
+<span class="fc" id="L54">        sft = sfts.get(method);</span>
+<span class="pc bpc" id="L55" title="1 of 2 branches missed.">        if (sft == null) {</span>
+<span class="nc" id="L56">            throw new IllegalStateException(Fmt.S(</span>
+                    &quot;Cannot build index plan for field '%s' (path %s): index method '%s' has no entry &quot;
+                            + &quot;in solr_fields.json. A plan built with a null field type would NPE on every &quot;
+                            + &quot;subsequent projection call instead of failing at build time.&quot;,
+<span class="nc" id="L60">                    field.getName(), path, method));</span>
+        }
+<span class="fc" id="L62">    }</span>
+
+
+    public void project(ProjectionContext pc, Propaccess path, final boolean isMulti, final String lang) {
+        try {
+<span class="fc" id="L67">            JsonNode val = pc.source.get(path);</span>
+
+<span class="pc bpc" id="L69" title="1 of 4 branches missed.">            if (val != null &amp;&amp; !val.isNull()) {</span>
+<span class="fc" id="L70">                pc.sb.setLength(0);</span>
+<span class="fc" id="L71">                path.getPathSansIndex(pc.sb);</span>
+<span class="fc" id="L72">                sft.get(pc.sb, lang, isMulti);</span>
+<span class="fc" id="L73">                String field = pc.sb.toString();</span>
+<span class="fc" id="L74">                ObjectNode on = (ObjectNode) pc.target.getJsonNode();</span>
+<span class="fc" id="L75">                JsonNode n = on.get(field);</span>
+<span class="fc bfc" id="L76" title="All 2 branches covered.">                if (n == null) {</span>
+                    // First value — store the node directly (preserves type: text, long, etc.)
+<span class="fc" id="L78">                    on.set(field, val);</span>
+                } else {
+                    // Multi-valued — promote to array
+                    ArrayNode arr;
+<span class="fc bfc" id="L82" title="All 2 branches covered.">                    if (n.isArray()) {</span>
+<span class="fc" id="L83">                        arr = (ArrayNode) n;</span>
+                    } else {
+<span class="fc" id="L85">                        arr = JsonNodeFactory.instance.arrayNode();</span>
+<span class="fc" id="L86">                        arr.add(n);</span>
+<span class="fc" id="L87">                        on.set(field, arr);</span>
+                    }
+<span class="fc" id="L89">                    arr.add(val);</span>
+                }
+            }
+<span class="nc" id="L92">        } catch (PropaccessError propaccessError) {</span>
+<span class="nc" id="L93">            Log.util.error(&quot;IndexerAction projection failed for path %s: %s&quot;,</span>
+<span class="nc" id="L94">                    path, propaccessError.getMessage());</span>
+<span class="fc" id="L95">        }</span>
+<span class="fc" id="L96">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>
