@@ -1,0 +1,25 @@
+{
+  "$schema" : "https://json-schema.org/draft/2020-12/schema",
+  "$id" : "core_dm_metadata.schema.json",
+  "title" : "dm_metadata",
+  "x-hitorro-name" : "dm_metadata",
+  "type" : "object",
+  "properties" : {
+    "creator" : {
+      "$ref" : "core_text.schema.json",
+      "x-hitorro-groups" : [ "index" ]
+    },
+    "realm" : {
+      "$ref" : "core_text.schema.json",
+      "x-hitorro-groups" : [ "index" ]
+    },
+    "versionLabel" : {
+      "$ref" : "core_text.schema.json",
+      "x-hitorro-groups" : [ "index", "store" ]
+    },
+    "note" : {
+      "$ref" : "core_text.schema.json",
+      "x-hitorro-groups" : [ "store" ]
+    }
+  }
+}

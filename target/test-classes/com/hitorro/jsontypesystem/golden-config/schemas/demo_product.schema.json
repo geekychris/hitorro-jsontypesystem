@@ -1,0 +1,103 @@
+{
+  "$schema" : "https://json-schema.org/draft/2020-12/schema",
+  "$id" : "core_product.schema.json",
+  "title" : "product",
+  "x-hitorro-name" : "product",
+  "x-hitorro-super" : "sysobject",
+  "allOf" : [ {
+    "$ref" : "core_sysobject.schema.json"
+  }, {
+    "type" : "object",
+    "properties" : {
+      "sku" : {
+        "$ref" : "core_string.schema.json",
+        "x-hitorro-groups" : [ {
+          "name" : "index",
+          "method" : "identifier",
+          "tags" : [ "basic" ]
+        } ]
+      },
+      "brand" : {
+        "$ref" : "core_string.schema.json",
+        "x-hitorro-groups" : [ {
+          "name" : "index",
+          "method" : "identifier",
+          "tags" : [ "basic" ]
+        } ]
+      },
+      "category" : {
+        "type" : "array",
+        "items" : {
+          "$ref" : "core_string.schema.json"
+        },
+        "x-hitorro-groups" : [ {
+          "name" : "index",
+          "method" : "identifier",
+          "tags" : [ "basic" ]
+        } ]
+      },
+      "price" : {
+        "$ref" : "core_long.schema.json",
+        "x-hitorro-groups" : [ {
+          "name" : "index",
+          "method" : "long",
+          "tags" : [ "basic" ]
+        } ]
+      },
+      "currency" : {
+        "$ref" : "core_string.schema.json",
+        "x-hitorro-groups" : [ {
+          "name" : "index",
+          "method" : "identifier",
+          "tags" : [ "basic" ]
+        } ]
+      },
+      "in_stock" : {
+        "$ref" : "core_boolean.schema.json",
+        "x-hitorro-groups" : [ {
+          "name" : "index",
+          "method" : "boolean",
+          "tags" : [ "basic" ]
+        } ]
+      },
+      "quantity" : {
+        "$ref" : "core_long.schema.json",
+        "x-hitorro-groups" : [ {
+          "name" : "index",
+          "method" : "long",
+          "tags" : [ "basic" ]
+        } ]
+      },
+      "specifications" : {
+        "$ref" : "core_mls.schema.json"
+      },
+      "images" : {
+        "type" : "array",
+        "items" : {
+          "$ref" : "core_url.schema.json"
+        },
+        "x-hitorro-groups" : [ {
+          "name" : "index",
+          "method" : "identifier",
+          "tags" : [ "basic" ]
+        } ]
+      },
+      "reviews_count" : {
+        "$ref" : "core_long.schema.json",
+        "x-hitorro-groups" : [ {
+          "name" : "index",
+          "method" : "long",
+          "tags" : [ "basic" ]
+        } ]
+      },
+      "rating" : {
+        "$ref" : "core_long.schema.json",
+        "x-hitorro-groups" : [ {
+          "name" : "index",
+          "method" : "long",
+          "tags" : [ "basic" ]
+        } ]
+      }
+    }
+  } ]
+}

@@ -1,0 +1,41 @@
+{
+  "id": {
+    "domain": "demo",
+    "did": "person-1"
+  },
+  "times": {
+    "created": "2026-01-15T10:30:00Z",
+    "modified": "2026-01-15T10:30:00Z"
+  },
+  "title": {
+    "mls": [
+      {
+        "lang": "en",
+        "text": "Example person"
+      }
+    ]
+  },
+  "first_name": "example",
+  "last_name": "example",
+  "full_name": "example",
+  "email": "not-an-array",
+  "phone": [
+    "example"
+  ],
+  "birth_date": "2026-01-15T10:30:00Z",
+  "biography": {
+    "mls": [
+      {
+        "lang": "en",
+        "text": "Example text"
+      }
+    ]
+  },
+  "skills": [
+    "example"
+  ],
+  "social_profiles": [
+    "https://example.com/x"
+  ],
+  "profile_image": "https://example.com/x"
+}

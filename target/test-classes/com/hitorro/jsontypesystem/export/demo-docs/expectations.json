@@ -1,0 +1,74 @@
+{
+  "demo_article/invalid-nested": [
+    "/title/mls/0/lang"
+  ],
+  "demo_article/invalid-wrong-array": [
+    "/category"
+  ],
+  "demo_article/invalid-wrong-scalar": [
+    "/published_date"
+  ],
+  "demo_document/invalid-nested": [
+    "/title/mls/0/lang"
+  ],
+  "demo_document/invalid-wrong-array": [
+    "/keywords"
+  ],
+  "demo_document/invalid-wrong-scalar": [
+    "/file_size"
+  ],
+  "demo_event/invalid-nested": [
+    "/title/mls/0/lang"
+  ],
+  "demo_event/invalid-wrong-array": [
+    "/attendees"
+  ],
+  "demo_event/invalid-wrong-scalar": [
+    "/start_date"
+  ],
+  "demo_person/invalid-nested": [
+    "/title/mls/0/lang"
+  ],
+  "demo_person/invalid-wrong-array": [
+    "/email"
+  ],
+  "demo_person/invalid-wrong-scalar": [
+    "/birth_date"
+  ],
+  "demo_product/invalid-nested": [
+    "/title/mls/0/lang"
+  ],
+  "demo_product/invalid-wrong-array": [
+    "/category"
+  ],
+  "demo_product/invalid-wrong-scalar": [
+    "/price"
+  ],
+  "demo_property/invalid-nested": [
+    "/title/mls/0/lang"
+  ],
+  "demo_property/invalid-wrong-array": [
+    "/amenities"
+  ],
+  "demo_property/invalid-wrong-scalar": [
+    "/price"
+  ],
+  "demo_recipe/invalid-nested": [
+    "/title/mls/0/lang"
+  ],
+  "demo_recipe/invalid-wrong-array": [
+    "/dietary_tags"
+  ],
+  "demo_recipe/invalid-wrong-scalar": [
+    "/prep_time"
+  ],
+  "demo_ticket/invalid-nested": [
+    "/title/mls/0/lang"
+  ],
+  "demo_ticket/invalid-wrong-array": [
+    "/tags"
+  ],
+  "demo_ticket/invalid-wrong-scalar": [
+    "/due_date"
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "$schema" : "https://json-schema.org/draft/2020-12/schema",
+  "$id" : "core_query.schema.json",
+  "title" : "query",
+  "x-hitorro-name" : "query",
+  "type" : "object",
+  "properties" : {
+    "lang" : {
+      "$ref" : "core_string.schema.json"
+    },
+    "natural" : {
+      "$ref" : "core_mls.schema.json"
+    }
+  }
+}

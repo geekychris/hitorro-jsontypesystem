@@ -1,0 +1,56 @@
+{
+  "$schema" : "https://json-schema.org/draft/2020-12/schema",
+  "$id" : "core_recipe.schema.json",
+  "title" : "recipe",
+  "x-hitorro-name" : "recipe",
+  "x-hitorro-super" : "sysobject",
+  "allOf" : [ {
+    "$ref" : "core_sysobject.schema.json"
+  }, {
+    "type" : "object",
+    "properties" : {
+      "cuisine" : {
+        "$ref" : "core_string.schema.json"
+      },
+      "course" : {
+        "$ref" : "core_string.schema.json"
+      },
+      "prep_time" : {
+        "$ref" : "core_long.schema.json"
+      },
+      "cook_time" : {
+        "$ref" : "core_long.schema.json"
+      },
+      "servings" : {
+        "$ref" : "core_long.schema.json"
+      },
+      "difficulty" : {
+        "$ref" : "core_string.schema.json"
+      },
+      "ingredients" : {
+        "$ref" : "core_mls.schema.json"
+      },
+      "instructions" : {
+        "$ref" : "core_mls.schema.json"
+      },
+      "dietary_tags" : {
+        "type" : "array",
+        "items" : {
+          "$ref" : "core_string.schema.json"
+        }
+      },
+      "calories" : {
+        "$ref" : "core_long.schema.json"
+      },
+      "images" : {
+        "type" : "array",
+        "items" : {
+          "$ref" : "core_url.schema.json"
+        }
+      },
+      "chef" : {
+        "$ref" : "core_string.schema.json"
+      }
+    }
+  } ]
+}

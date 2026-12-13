@@ -1,0 +1,17 @@
+{
+  "$schema" : "https://json-schema.org/draft/2020-12/schema",
+  "$id" : "core_dm_id.schema.json",
+  "title" : "dm_id",
+  "x-hitorro-name" : "dm_id",
+  "type" : "object",
+  "properties" : {
+    "did" : {
+      "$ref" : "core_identifier.schema.json",
+      "x-hitorro-groups" : [ "index", "store" ]
+    },
+    "domain" : {
+      "$ref" : "core_identifier.schema.json",
+      "x-hitorro-groups" : [ "index", "store" ]
+    }
+  }
+}
