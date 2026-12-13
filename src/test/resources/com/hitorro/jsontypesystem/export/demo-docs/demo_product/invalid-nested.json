@@ -1,0 +1,40 @@
+{
+  "id": {
+    "domain": "demo",
+    "did": "product-1"
+  },
+  "times": {
+    "created": "2026-01-15T10:30:00Z",
+    "modified": "2026-01-15T10:30:00Z"
+  },
+  "title": {
+    "mls": [
+      {
+        "lang": 1,
+        "text": "Example product"
+      }
+    ]
+  },
+  "sku": "example",
+  "brand": "example",
+  "category": [
+    "example"
+  ],
+  "price": 42,
+  "currency": "example",
+  "in_stock": true,
+  "quantity": 42,
+  "specifications": {
+    "mls": [
+      {
+        "lang": "en",
+        "text": "Example text"
+      }
+    ]
+  },
+  "images": [
+    "https://example.com/x"
+  ],
+  "reviews_count": 42,
+  "rating": 42
+}

@@ -551,6 +551,20 @@ NERMarkupMapper.loadFinders(language)
 </dependency>
 ```
 
+## Type Export (Data Steward)
+
+`com.hitorro.jsontypesystem.export` turns a type into a stable, versioned JSON descriptor and from that into
+JSON Schema 2020-12, Avro and protobuf, and classifies changes between two descriptors as additive, breaking or
+projection-only:
+
+```bash
+java -DHT_BIN=$HT_BIN -cp <jar+deps> com.hitorro.jsontypesystem.export.ExportCli \
+  export --format jsonschema --all --out build/types --revision "$GIT_SHA"
+java -cp <jar+deps> com.hitorro.jsontypesystem.export.ExportCli diff old-descriptors/ new-descriptors/
+```
+
+See [docs/type-export.md](docs/type-export.md) for the type mapping tables, the descriptor format and the diff rules.
+
 ## Maven Dependency
 
 ```xml

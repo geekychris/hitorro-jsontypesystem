@@ -1,0 +1,44 @@
+{
+  "id": {
+    "domain": "demo",
+    "did": "article-1"
+  },
+  "times": {
+    "created": "2026-01-15T10:30:00Z",
+    "modified": "2026-01-15T10:30:00Z"
+  },
+  "title": {
+    "mls": [
+      {
+        "lang": 1,
+        "text": "Example article"
+      }
+    ]
+  },
+  "author": "example",
+  "publication": "example",
+  "published_date": "2026-01-15T10:30:00Z",
+  "category": [
+    "example"
+  ],
+  "tags": [
+    "example"
+  ],
+  "content": {
+    "mls": [
+      {
+        "lang": "en",
+        "text": "Example text"
+      }
+    ]
+  },
+  "excerpt": {
+    "mls": [
+      {
+        "lang": "en",
+        "text": "Example text"
+      }
+    ]
+  },
+  "source_url": "https://example.com/x"
+}

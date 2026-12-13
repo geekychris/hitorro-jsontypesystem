@@ -1,0 +1,47 @@
+{
+  "id": {
+    "domain": "demo",
+    "did": "property-1"
+  },
+  "times": {
+    "created": "2026-01-15T10:30:00Z",
+    "modified": "2026-01-15T10:30:00Z"
+  },
+  "title": {
+    "mls": [
+      {
+        "lang": 1,
+        "text": "Example property"
+      }
+    ]
+  },
+  "listing_id": "example",
+  "property_type": "example",
+  "address": "example",
+  "city": "example",
+  "state": "example",
+  "zip_code": "example",
+  "country": "example",
+  "price": 42,
+  "bedrooms": 42,
+  "bathrooms": 42,
+  "square_feet": 42,
+  "year_built": 42,
+  "features": {
+    "mls": [
+      {
+        "lang": "en",
+        "text": "Example text"
+      }
+    ]
+  },
+  "amenities": [
+    "example"
+  ],
+  "images": [
+    "https://example.com/x"
+  ],
+  "virtual_tour": "https://example.com/x",
+  "agent": "example",
+  "status": "example"
+}

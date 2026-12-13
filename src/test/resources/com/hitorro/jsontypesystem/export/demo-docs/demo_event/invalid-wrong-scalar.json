@@ -1,0 +1,45 @@
+{
+  "id": {
+    "domain": "demo",
+    "did": "event-1"
+  },
+  "times": {
+    "created": "2026-01-15T10:30:00Z",
+    "modified": "2026-01-15T10:30:00Z"
+  },
+  "title": {
+    "mls": [
+      {
+        "lang": "en",
+        "text": "Example event"
+      }
+    ]
+  },
+  "start_date": 20260115,
+  "end_date": "2026-01-15T10:30:00Z",
+  "location": "example",
+  "location_details": {
+    "mls": [
+      {
+        "lang": "en",
+        "text": "Example text"
+      }
+    ]
+  },
+  "organizer": "example",
+  "attendees": [
+    "example"
+  ],
+  "event_type": "example",
+  "capacity": 42,
+  "registration_url": "https://example.com/x",
+  "virtual_link": "https://example.com/x",
+  "agenda": {
+    "mls": [
+      {
+        "lang": "en",
+        "text": "Example text"
+      }
+    ]
+  }
+}

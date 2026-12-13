@@ -1,0 +1,48 @@
+{
+  "id": {
+    "domain": "demo",
+    "did": "ticket-1"
+  },
+  "times": {
+    "created": "2026-01-15T10:30:00Z",
+    "modified": "2026-01-15T10:30:00Z"
+  },
+  "title": {
+    "mls": [
+      {
+        "lang": "en",
+        "text": "Example ticket"
+      }
+    ]
+  },
+  "ticket_number": "example",
+  "status": "example",
+  "priority": "example",
+  "category": "example",
+  "assigned_to": "example",
+  "reporter": "example",
+  "issue": {
+    "mls": [
+      {
+        "lang": "en",
+        "text": "Example text"
+      }
+    ]
+  },
+  "resolution": {
+    "mls": [
+      {
+        "lang": "en",
+        "text": "Example text"
+      }
+    ]
+  },
+  "tags": [
+    "example"
+  ],
+  "due_date": 20260115,
+  "closed_date": "2026-01-15T10:30:00Z",
+  "attachments": [
+    "https://example.com/x"
+  ]
+}
