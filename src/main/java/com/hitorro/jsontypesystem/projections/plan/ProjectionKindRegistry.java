@@ -35,6 +35,15 @@ import com.hitorro.jsontypesystem.executors.RedactFactory;
 import com.hitorro.jsontypesystem.executors.ValidateFactory;
 import com.hitorro.jsontypesystem.executors.VectorizeFactory;
 import com.hitorro.jsontypesystem.grouppredicates.GroupNameFilter;
+import com.hitorro.jsontypesystem.projections.plan.actions.EnrichPlanAction;
+import com.hitorro.jsontypesystem.projections.plan.actions.FingerprintPlanAction;
+import com.hitorro.jsontypesystem.projections.plan.actions.I18nPlanAction;
+import com.hitorro.jsontypesystem.projections.plan.actions.IndexPlanAction;
+import com.hitorro.jsontypesystem.projections.plan.actions.MaterializePlanAction;
+import com.hitorro.jsontypesystem.projections.plan.actions.RedactPlanAction;
+import com.hitorro.jsontypesystem.projections.plan.actions.RemovePlanAction;
+import com.hitorro.jsontypesystem.projections.plan.actions.ValidatePlanAction;
+import com.hitorro.jsontypesystem.projections.plan.actions.VectorizePlanAction;
 import com.hitorro.util.core.iterator.mappers.BaseMapper;
 
 import java.util.Collections;
@@ -68,6 +77,7 @@ public final class ProjectionKindRegistry {
     }
 
     private static final Map<String, Registration> REGISTRATIONS = new ConcurrentHashMap<>();
+    private static final Map<String, PlanKind> PLAN_KINDS = new ConcurrentHashMap<>();
 
     private ProjectionKindRegistry() {
     }
@@ -88,6 +98,32 @@ public final class ProjectionKindRegistry {
                                   Supplier<ExecutorFactory> factorySupplier, ErrorPolicy errorPolicy,
                                   Supplier<ExecutorFactory> planFactorySupplier) {
         REGISTRATIONS.put(name, new Registration(name, predicateSupplier, factorySupplier, errorPolicy, planFactorySupplier));
+    }
+
+    /**
+     * HITORRO-72: registers a kind on the PLAN engine, once, by name: group selector, action factory,
+     * error policy, walk order, default tags and required outputs. No per-kind factory or mapper
+     * class is needed; {@link ProjectionRunner} compiles it through the one {@link PlanExecutorFactory}.
+     */
+    public static void registerPlan(PlanKind kind) {
+        PLAN_KINDS.put(kind.name(), kind);
+    }
+
+    public static PlanKind planKind(String name) {
+        return PLAN_KINDS.get(name);
+    }
+
+    public static Set<String> planKindNames() {
+        return Collections.unmodifiableSet(PLAN_KINDS.keySet());
+    }
+
+    static PlanKind requirePlanKind(String name) {
+        PlanKind k = PLAN_KINDS.get(name);
+        if (k == null) {
+            throw new IllegalArgumentException("No PLAN kind registered under '" + name + "'. Registered: "
+                    + PLAN_KINDS.keySet());
+        }
+        return k;
     }
 
     public static Registration get(String name) {
@@ -162,9 +198,45 @@ public final class ProjectionKindRegistry {
         register("remove", () -> (Predicate<BaseT>) GroupNameFilter.enrichFilter, com.hitorro.jsontypesystem.executors.RemoveFactory::new, ErrorPolicy.SKIP);
         register("redact", () -> (Predicate<BaseT>) GroupNameFilter.redactFilter, RedactFactory::new, ErrorPolicy.FAIL_CLOSED);
         register("validate", () -> (Predicate<BaseT>) GroupNameFilter.validateFilter, ValidateFactory::new, ErrorPolicy.SKIP);
-        register("fingerprint", () -> (Predicate<BaseT>) GroupNameFilter.fingerprintFilter, FingerprintFactory::new, ErrorPolicy.SKIP);
+        // HITORRO-72: FAIL, not SKIP. A digest with a field silently missing can collide with another document's.
+        register("fingerprint", () -> (Predicate<BaseT>) GroupNameFilter.fingerprintFilter, FingerprintFactory::new, ErrorPolicy.FAIL);
         register("materialize", () -> (Predicate<BaseT>) GroupNameFilter.materializeFilter, MaterializeFactory::new, ErrorPolicy.SKIP);
         register("i18n", () -> (Predicate<BaseT>) GroupNameFilter.i18nFilter, I18nFactory::new, ErrorPolicy.SKIP);
         register("vectorize", () -> (Predicate<BaseT>) GroupNameFilter.vectorizeFilter, VectorizeFactory::new, ErrorPolicy.SKIP);
+    }
+
+    // HITORRO-72: every kind on the PLAN engine. Walk order is DECLARATION everywhere; fingerprint's
+    // legacy order is a HashMap function of the field-name set (FingerprintOrderProofTest), so
+    // declaration order is a deliberate, reported difference. Switching it to WalkOrder.LEGACY is
+    // a one-word change here. Remove keeps legacy's (odd) selector of groups named "enrich".
+    private static final java.util.Set<PlanKind.Output> NONE = java.util.Set.of();
+
+    @SuppressWarnings("unchecked")
+    private static Predicate<BaseT> sel(Predicate<?> p) {
+        return (Predicate<BaseT>) p;
+    }
+
+    static {
+        registerPlan(new PlanKind("index", sel(GroupNameFilter.indexFilter), IndexPlanAction::create,
+                ErrorPolicy.FAIL, WalkOrder.DECLARATION, TagSelection.ALL, java.util.Set.of(PlanKind.Output.TARGET)));
+        registerPlan(new PlanKind("enrich", sel(GroupNameFilter.enrichFilter), EnrichPlanAction::create,
+                ErrorPolicy.SKIP, WalkOrder.DECLARATION, TagSelection.ALL, NONE));
+        registerPlan(new PlanKind("remove", sel(GroupNameFilter.enrichFilter), RemovePlanAction::create,
+                ErrorPolicy.SKIP, WalkOrder.DECLARATION, TagSelection.ALL, java.util.Set.of(PlanKind.Output.EDITOR)));
+        registerPlan(new PlanKind("redact", sel(GroupNameFilter.redactFilter), RedactPlanAction::create,
+                ErrorPolicy.FAIL_CLOSED, WalkOrder.DECLARATION, TagSelection.ALL, java.util.Set.of(PlanKind.Output.EDITOR),
+                RedactPlanAction::finish));
+        registerPlan(new PlanKind("validate", sel(GroupNameFilter.validateFilter), ValidatePlanAction::create,
+                ErrorPolicy.SKIP, WalkOrder.DECLARATION, TagSelection.ALL, java.util.Set.of(PlanKind.Output.VIOLATIONS)));
+        registerPlan(new PlanKind("fingerprint", sel(GroupNameFilter.fingerprintFilter), FingerprintPlanAction::create,
+                ErrorPolicy.FAIL, WalkOrder.DECLARATION, TagSelection.ALL, java.util.Set.of(PlanKind.Output.FINGERPRINT)));
+        registerPlan(new PlanKind("materialize", sel(GroupNameFilter.materializeFilter), MaterializePlanAction::create,
+                ErrorPolicy.SKIP, WalkOrder.DECLARATION, TagSelection.ALL,
+                java.util.Set.of(PlanKind.Output.TARGET, PlanKind.Output.DOCUMENT_STORE)));
+        registerPlan(new PlanKind("i18n", sel(GroupNameFilter.i18nFilter), I18nPlanAction::create,
+                ErrorPolicy.SKIP, WalkOrder.DECLARATION, TagSelection.ALL, java.util.Set.of(PlanKind.Output.TARGET)));
+        registerPlan(new PlanKind("vectorize", sel(GroupNameFilter.vectorizeFilter), VectorizePlanAction::create,
+                ErrorPolicy.SKIP, WalkOrder.DECLARATION, TagSelection.ALL,
+                java.util.Set.of(PlanKind.Output.TARGET, PlanKind.Output.EMBEDDING_PROVIDER)));
     }
 }
