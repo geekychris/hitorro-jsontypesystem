@@ -39,6 +39,10 @@ public final class TagSelection {
 
     /** No tag filtering at all — every group for the kind's own group-name predicate runs. */
     public static final TagSelection ALL = new TagSelection(GroupTagPredicates.anyGroup(), "all", null);
+    // Explicit defaults per caller (HITORRO-72):
+    //   ProjectionRunner / registry callers that pass nothing: ALL (what a direct legacy mapper does).
+    //   objretrieval enrich/remove (and FixupRetriever through them): objretrievalDefault(tags).
+    //   index/Lucene: ignores tags (kind selector only), so its PlanKind default is ALL.
 
     private final Predicate<BaseT> predicate;
     private final String mode;
@@ -59,6 +63,23 @@ public final class TagSelection {
     /** Groups tagged with any of {@code tags}; untagged groups are excluded. */
     public static TagSelection anyOf(Set<String> tags) {
         return new TagSelection(GroupTagPredicates.anyOf(tags), "anyOf", tags);
+    }
+
+    /**
+     * The rule objretrieval's {@code BaseProjectionMapper} has always applied: no tags requested
+     * means {@code basic} plus untagged groups; otherwise the given tags plus untagged groups.
+     * (Unlike {@link #anyOfOrUntagged} called with an empty set, which selects every group.)
+     */
+    public static TagSelection objretrievalDefault(String... tags) {
+        if (tags == null || tags.length == 0) {
+            return basic();
+        }
+        return anyOfOrUntagged(Set.of(tags));
+    }
+
+    /** {@code basic}-tagged groups plus untagged groups. */
+    public static TagSelection basic() {
+        return anyOfOrUntagged(Set.of("basic"));
     }
 
     public Predicate<BaseT> predicate() {

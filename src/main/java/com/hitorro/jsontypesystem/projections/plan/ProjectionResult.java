@@ -23,30 +23,78 @@ package com.hitorro.jsontypesystem.projections.plan;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
- * Per-document outcome of a PLAN-engine projection: which fields were skipped (under
- * {@link ErrorPolicy#SKIP}/{@link ErrorPolicy#FAIL_CLOSED}) and why. Empty {@link #errors()} means
- * every field in the plan projected cleanly.
+ * Per-document outcome of a PLAN projection: the kinds that ran, which fields were skipped or
+ * failed and why, and an overall {@link Status}. {@link #errors()} lists everything recorded
+ * (skips and failures); {@link #skipped()} the skipped fields with their kind.
  */
 public final class ProjectionResult {
+
+    public enum Status {
+        /** Every field projected cleanly. */
+        OK,
+        /** Some fields were skipped (the kind's policy was SKIP); the rest projected. */
+        PARTIAL,
+        /** A FAIL / FAIL_CLOSED kind failed. */
+        FAILED
+    }
 
     /** One field/error pairing recorded under a non-{@code FAIL} {@link ErrorPolicy}. */
     public record FieldError(String path, String message) {
     }
 
+    /** A field a SKIP kind left out. */
+    public record Skipped(String kind, String path, String message) {
+    }
+
     private final List<FieldError> errors = new ArrayList<>();
+    private final List<Skipped> skipped = new ArrayList<>();
+    private final Set<String> kinds = new LinkedHashSet<>();
+    private boolean failed;
 
     public void record(String path, String message) {
         errors.add(new FieldError(path, message));
+    }
+
+    public void skip(String kind, String path, String message) {
+        skipped.add(new Skipped(kind, path, message));
+        errors.add(new FieldError(path, kind + ": " + message));
+    }
+
+    public void fail(String kind, String path, String message) {
+        failed = true;
+        errors.add(new FieldError(path, kind + ": " + message));
+    }
+
+    void kind(String name) {
+        kinds.add(name);
     }
 
     public List<FieldError> errors() {
         return Collections.unmodifiableList(errors);
     }
 
+    public List<Skipped> skipped() {
+        return Collections.unmodifiableList(skipped);
+    }
+
+    /** Kinds that ran, in request order. */
+    public Set<String> kinds() {
+        return Collections.unmodifiableSet(kinds);
+    }
+
     public boolean hasErrors() {
         return !errors.isEmpty();
+    }
+
+    public Status status() {
+        if (failed) {
+            return Status.FAILED;
+        }
+        return errors.isEmpty() ? Status.OK : Status.PARTIAL;
     }
 }
